@@ -477,7 +477,8 @@ public partial class MainWindow : Window
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(number.Text)) throw new InvalidOperationException("شماره تنخواه الزامی است.");
+                if (!int.TryParse(number.Text.Trim(), out var parsedNumber) || parsedNumber <= 0)
+                    throw new InvalidOperationException("شماره تنخواه باید یک عدد صحیح مثبت باشد.");
                 using var ctx = AppDataService.CreateContext();
                 if (ctx.PettyCashFunds.Any(x => x.Number == number.Text.Trim())) throw new InvalidOperationException("این شماره قبلاً ثبت شده است.");
                 var previous = ctx.PettyCashFunds.FirstOrDefault(x => x.IsActive);
