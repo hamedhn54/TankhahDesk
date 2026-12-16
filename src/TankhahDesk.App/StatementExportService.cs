@@ -20,10 +20,12 @@ internal static class StatementExportService
         var lastUsed = sheet.LastRowUsed()?.RowNumber() ?? 54;
         var summaryRow = FindLabelRow(sheet, "جمع کل", lastUsed);
         if (summaryRow < 5) throw new InvalidDataException("ساختار برگه انتخاب‌شده با الگوی صورت‌حساب مورد تأیید مطابقت ندارد.");
+        var bankFees = expenses.Sum(x => x.BankFeeRial);
+        var requiredRows = expenses.Count + (bankFees > 0 ? 1 : 0);
         var capacity = summaryRow - 5;
-        if (expenses.Count > capacity)
+        if (requiredRows > capacity)
         {
-            var extra = expenses.Count - capacity;
+            var extra = requiredRows - capacity;
             sheet.Row(summaryRow).InsertRowsAbove(extra);
             for (var row = summaryRow; row < summaryRow + extra; row++)
             {
@@ -48,12 +50,19 @@ internal static class StatementExportService
         {
             var row = 5 + i;
             var expense = expenses[i];
-            var jalali = ToJalali(expense.TransactionDate);
-            sheet.Cell(row, 3).Value = jalali;
+            sheet.Cell(row, 3).Value = ToJalali(expense.TransactionDate);
             sheet.Cell(row, 4).Value = expense.Description;
             sheet.Cell(row, 8).Value = expense.AmountRial;
-            // Only the explicit statement note is eligible for the public output column.
-            sheet.Cell(row, 9).Value = "";
+            // Private note, related people and keywords are deliberately excluded.
+            sheet.Cell(row, 9).Value = expense.StatementNote ?? "";
+        }
+        if (bankFees > 0)
+        {
+            var feeRow = 5 + expenses.Count;
+            sheet.Cell(feeRow, 3).Clear(XLClearOptions.Contents);
+            sheet.Cell(feeRow, 4).Value = "کارمزد";
+            sheet.Cell(feeRow, 8).Value = bankFees;
+            sheet.Cell(feeRow, 9).Clear(XLClearOptions.Contents);
         }
 
         sheet.Cell("G3").Value = pettyCash.Number;
