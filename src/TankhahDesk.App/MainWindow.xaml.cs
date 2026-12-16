@@ -1,9 +1,241 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.EntityFrameworkCore;
+using TankhahDesk.Core.Entities;
+
 namespace TankhahDesk.App;
 
-public partial class MainWindow : System.Windows.Window
+public partial class MainWindow : Window
 {
+    private readonly PersianCalendar _calendar = new();
+    private readonly string[] _categories = ["حمل و نقل", "ایاب و ذهاب", "پذیرایی", "ملزومات اداری", "استخدام و منابع انسانی", "کارمزد بانکی", "سایر هزینه‌ها"];
+    private string? ActiveNumber;
+
     public MainWindow()
     {
         InitializeComponent();
+        try
+        {
+            AppDataService.Initialize();
+            TodayLabel.Text = $"امروز  {TodayJalali()}";
+            RefreshDashboard();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"راه‌اندازی پایگاه داده انجام نشد.\n{ex.Message}", "TankhahDesk", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
+
+    private string TodayJalali()
+    {
+        var now = DateTime.Now;
+        return $"{_calendar.GetYear(now):0000}/{_calendar.GetMonth(now):00}/{_calendar.GetDayOfMonth(now):00}";
+    }
+
+    private DateTime ParseJalali(string value)
+    {
+        var p = value.Trim().Replace('-', '/').Split('/');
+        if (p.Length != 3 || !int.TryParse(p[0], out var y) || !int.TryParse(p[1], out var m) || !int.TryParse(p[2], out var d))
+            throw new FormatException("تاریخ را به شکل 1405/09/25 وارد کنید.");
+        return _calendar.ToDateTime(y, m, d, 0, 0, 0, 0);
+    }
+
+    private static string Money(long value) => $"{value:N0} ریال";
+    private static TextBlock Text(string value, double size = 12, bool bold = false) =>
+        new(value) { FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Foreground = new SolidColorBrush(Color.FromRgb(37, 53, 75)), Margin = new Thickness(0, 5, 0, 5) };
+    private static TextBox Input(string hint, string? value = null) =>
+        new() { Text = value ?? "", ToolTip = hint, Height = 38, Padding = new Thickness(10, 7, 10, 7), FontSize = 12, BorderBrush = new SolidColorBrush(Color.FromRgb(220, 227, 236)), BorderThickness = new Thickness(1), Background = Brushes.White };
+    private static Button Action(string caption, bool primary = false) =>
+        new() { Content = caption, Padding = new Thickness(16, 9, 16, 9), Margin = new Thickness(4), MinWidth = 100, Cursor = System.Windows.Input.Cursors.Hand,
+            Background = primary ? new SolidColorBrush(Color.FromRgb(57, 120, 212)) : new SolidColorBrush(Color.FromRgb(241, 244, 248)),
+            Foreground = primary ? Brushes.White : new SolidColorBrush(Color.FromRgb(49, 68, 94)), BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold };
+
+    private void Navigate(string title, string subtitle, UIElement content)
+    {
+        PageTitle.Text = title;
+        PageSubtitle.Text = subtitle;
+        DashboardView.Visibility = Visibility.Collapsed;
+        PageHost.Visibility = Visibility.Visible;
+        PageHost.Content = content;
+    }
+
+    private Border PageCard(UIElement content) => new()
+    {
+        Background = Brushes.White, CornerRadius = new CornerRadius(16), BorderBrush = new SolidColorBrush(Color.FromRgb(233, 237, 243)),
+        BorderThickness = new Thickness(1), Padding = new Thickness(22), Child = content,
+        Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 4, Opacity = 0.05 }
+    };
+
+    private void RefreshDashboard()
+    {
+        using var db = AppDataService.CreateContext();
+        var expenses = db.Expenses.Where(x => !x.IsDeleted).ToList();
+        var deposits = db.CompanyDeposits.Where(x => !x.IsDeleted).ToList();
+        var active = db.PettyCashFunds.FirstOrDefault(x => x.IsActive);
+        ActiveNumber = active?.Number;
+        var expenseTotal = expenses.Aggregate(0L, (s, x) => checked(s + x.AmountRial));
+        var fees = expenses.Aggregate(0L, (s, x) => checked(s + x.BankFeeRial));
+        var depositTotal = deposits.Aggregate(0L, (s, x) => checked(s + x.AmountRial));
+        var bank = depositTotal - expenseTotal - fees;
+        var pettyBalance = active is null ? 0 : CalculatePettyCashBalance(db, active);
+        BankBalanceLabel.Text = Money(bank);
+        DepositsTotalLabel.Text = depositTotal.ToString("N0");
+        ExpensesTotalLabel.Text = expenseTotal.ToString("N0");
+        FeesTotalLabel.Text = fees.ToString("N0");
+        PettyCashBalanceLabel.Text = pettyBalance.ToString("N0");
+        SidebarPettyCashBalance.Text = Money(pettyBalance);
+        ActivePettyCashLabel.Text = active is null ? "ایجاد نشده" : $"شماره {active.Number}";
+        SettlementStatusLabel.Text = active is null ? "هنوز تنخواهی ایجاد نشده است" : active.SettlementStatus;
+        var recent = expenses.OrderByDescending(x => x.TransactionDate).Take(5).Select(x => $"{x.Description}   •   {Money(x.AmountRial + x.BankFeeRial)}").ToArray();
+        RecentTransactionsPlaceholder.Text = recent.Length == 0 ? "پس از ثبت اولین تراکنش، گردش‌های اخیر در این بخش نمایش داده می‌شوند." : string.Join("\n\n", recent);
+    }
+
+    private static long CalculatePettyCashBalance(TankhahDesk.Infrastructure.Persistence.TankhahDbContext db, PettyCash p)
+    {
+        var deposits = db.CompanyDeposits.Where(x => !x.IsDeleted && x.PettyCashNumber == p.Number).Sum(x => (long?)x.AmountRial) ?? 0;
+        var expenses = db.Expenses.Where(x => !x.IsDeleted && x.PettyCashNumber == p.Number).Sum(x => (long?)(x.AmountRial + x.BankFeeRial)) ?? 0;
+        return checked(p.CarriedForwardRial + deposits - expenses);
+    }
+
+    private void Dashboard_Click(object sender, RoutedEventArgs e) { PageHost.Content = null; PageHost.Visibility = Visibility.Collapsed; DashboardView.Visibility = Visibility.Visible; PageTitle.Text = "نمای کلی"; PageSubtitle.Text = "نمای هوشمند وضعیت حساب و تنخواه"; RefreshDashboard(); }
+    private void Expenses_Click(object sender, RoutedEventArgs e) => ShowExpenses();
+    private void Deposits_Click(object sender, RoutedEventArgs e) => ShowDeposits();
+    private void PettyCash_Click(object sender, RoutedEventArgs e) => ShowPettyCash();
+    private void Reports_Click(object sender, RoutedEventArgs e) => ShowReports();
+    private void RecycleBin_Click(object sender, RoutedEventArgs e) => ShowRecycleBin();
+    private void Settings_Click(object sender, RoutedEventArgs e) => ShowSettings();
+    private void QuickExpense_Click(object sender, RoutedEventArgs e) => ShowExpenseForm();
+    private void QuickDeposit_Click(object sender, RoutedEventArgs e) => ShowDepositForm();
+
+    private void ShowExpenses()
+    {
+        using var db = AppDataService.CreateContext();
+        var panel = new StackPanel();
+        var top = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 18) };
+        top.Children.Add(Text("ثبت و مدیریت پرداخت‌های تنخواه", 15, true));
+        var add = Action("＋ هزینه جدید", true); add.Click += (_, _) => ShowExpenseForm(); DockPanel.SetDock(add, Dock.Left); top.Children.Add(add);
+        panel.Children.Add(top);
+        var search = Input("جستجو در شرح، دسته، اشخاص و کلیدواژه‌ها"); search.Margin = new Thickness(0, 0, 0, 12); panel.Children.Add(search);
+        var grid = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, Height = 470, HeadersVisibility = DataGridHeadersVisibility.Column, GridLinesVisibility = DataGridGridLinesVisibility.Horizontal };
+        grid.Columns.Add(new DataGridTextColumn { Header = "تاریخ", Binding = new System.Windows.Data.Binding("Date"), Width = 110 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "شماره تنخواه", Binding = new System.Windows.Data.Binding("Number"), Width = 100 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "دسته", Binding = new System.Windows.Data.Binding("Category"), Width = 130 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "شرح پرداخت", Binding = new System.Windows.Data.Binding("Description"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+        grid.Columns.Add(new DataGridTextColumn { Header = "مبلغ", Binding = new System.Windows.Data.Binding("Amount"), Width = 140 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "کارمزد", Binding = new System.Windows.Data.Binding("Fee"), Width = 110 });
+        var rows = db.Expenses.Where(x => !x.IsDeleted).OrderByDescending(x => x.TransactionDate).ToList().Select(x => new { x.Id, Date = Jalali(x.TransactionDate), Number = x.PettyCashNumber, Category = x.CategoryName, Description = x.Description, Amount = x.AmountRial.ToString("N0"), Fee = x.BankFeeRial.ToString("N0") }).ToList();
+        grid.ItemsSource = rows;
+        search.TextChanged += (_, _) => grid.ItemsSource = rows.Where(x => $"{x.Description} {x.Category} {x.Number}".Contains(search.Text, StringComparison.OrdinalIgnoreCase)).ToList();
+        var remove = Action("انتقال به بازیابی"); remove.Margin = new Thickness(0, 12, 0, 0); remove.Click += (_, _) =>
+        {
+            if (grid.SelectedItem is null) return;
+            var id = (Guid)grid.SelectedItem.GetType().GetProperty("Id")!.GetValue(grid.SelectedItem)!;
+            using var ctx = AppDataService.CreateContext(); var item = ctx.Expenses.Find(id); if (item is null) return;
+            item.IsDeleted = true; item.DeletedAtUtc = DateTime.UtcNow; ctx.SaveChanges(); ShowExpenses(); RefreshDashboard();
+        };
+        panel.Children.Add(grid); panel.Children.Add(remove);
+        Navigate("هزینه‌ها", "ثبت، جستجو و کنترل اثر مالی پرداخت‌ها", PageCard(panel));
+    }
+
+    private void ShowExpenseForm()
+    {
+        var form = new StackPanel { MaxWidth = 760 };
+        form.Children.Add(Text("ثبت هزینه جدید", 19, true));
+        using var db = AppDataService.CreateContext();
+        var active = db.PettyCashFunds.FirstOrDefault(x => x.IsActive);
+        form.Children.Add(Text(active is null ? "ابتدا یک شماره تنخواه فعال ایجاد کنید." : $"شماره تنخواه فعال: {active.Number}", 12));
+        var date = Input("تاریخ شمسی", TodayJalali()); var category = new ComboBox { ItemsSource = _categories, SelectedIndex = 0, Height = 38, FontSize = 12, Padding = new Thickness(8) };
+        var description = Input("شرح رسمی پرداخت"); var amount = Input("مبلغ به ریال"); var fee = Input("کارمزد بانکی به ریال", "0"); var tracking = Input("کد رهگیری بانکی"); var people = Input("اشخاص مرتبط (اختیاری)"); var note = Input("یادداشت خصوصی (اختیاری)"); var keywords = Input("کلیدواژه‌ها (اختیاری)");
+        AddField(form, "تاریخ پرداخت (شمسی)", date); AddField(form, "دسته‌بندی", category); AddField(form, "شرح رسمی", description); AddField(form, "مبلغ (ریال)", amount); AddField(form, "کارمزد بانکی (ریال)", fee); AddField(form, "کد رهگیری", tracking); AddField(form, "اشخاص مرتبط — خصوصی", people); AddField(form, "یادداشت خصوصی", note); AddField(form, "کلیدواژه جستجو — خصوصی", keywords);
+        var save = Action("ثبت و ذخیره هزینه", true); save.Margin = new Thickness(0, 18, 0, 0);
+        save.Click += (_, _) =>
+        {
+            try
+            {
+                if (active is null) throw new InvalidOperationException("ابتدا شماره تنخواه فعال بسازید.");
+                var a = long.Parse(amount.Text.Replace(",", "").Replace("٬", "").Trim());
+                var f = long.Parse(string.IsNullOrWhiteSpace(fee.Text) ? "0" : fee.Text.Replace(",", "").Replace("٬", "").Trim());
+                if (a <= 0 || f < 0) throw new ArgumentOutOfRangeException(nameof(amount), "مبلغ باید مثبت و کارمزد نمی‌تواند منفی باشد.");
+                using var ctx = AppDataService.CreateContext();
+                ctx.Expenses.Add(new Expense { PettyCashNumber = active.Number, TransactionDate = ParseJalali(date.Text), CategoryName = category.Text, Description = description.Text.Trim(), AmountRial = a, BankFeeRial = f, BankTrackingCode = tracking.Text.Trim(), RelatedPeople = people.Text.Trim(), PrivateNote = note.Text.Trim(), SearchKeywords = keywords.Text.Trim() });
+                ctx.SaveChanges(); RefreshDashboard(); ShowExpenses();
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "بررسی اطلاعات", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        };
+        form.Children.Add(save);
+        Navigate("ثبت هزینه", "اطلاعات مالی و اطلاعات خصوصی در بخش‌های مجزا", PageCard(form));
+    }
+
+    private void ShowDeposits()
+    {
+        using var db = AppDataService.CreateContext();
+        var panel = new StackPanel();
+        var top = new DockPanel { LastChildFill = false }; top.Children.Add(Text("ورودی‌های وجه از شرکت", 15, true));
+        var add = Action("＋ ثبت واریزی", true); add.Click += (_, _) => ShowDepositForm(); DockPanel.SetDock(add, Dock.Left); top.Children.Add(add); panel.Children.Add(top);
+        var grid = new DataGrid { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, Height = 500, Margin = new Thickness(0, 16, 0, 0) };
+        grid.ItemsSource = db.CompanyDeposits.Where(x => !x.IsDeleted).OrderByDescending(x => x.TransactionDate).ToList().Select(x => new { تاریخ = Jalali(x.TransactionDate), مبلغ_ریال = x.AmountRial.ToString("N0"), شماره_پیگیری = x.TrackingCode, شرح = x.Description, شماره_تنخواه = x.PettyCashNumber }).ToList();
+        panel.Children.Add(grid); Navigate("واریزی‌های شرکت", "ثبت و پیگیری منابع تأمین تنخواه", PageCard(panel));
+    }
+
+    private void ShowDepositForm()
+    {
+        var form = new StackPanel { MaxWidth = 700 }; form.Children.Add(Text("ثبت واریزی جدید", 19, true));
+        var date = Input("تاریخ شمسی", TodayJalali()); var amount = Input("مبلغ به ریال"); var tracking = Input("شماره پیگیری"); var description = Input("شرح واریزی"); var number = Input("شماره تنخواه مرتبط (اختیاری)", ActiveNumber);
+        AddField(form, "تاریخ واریز", date); AddField(form, "مبلغ (ریال)", amount); AddField(form, "شماره پیگیری", tracking); AddField(form, "شرح", description); AddField(form, "شماره تنخواه مرتبط", number);
+        var save = Action("ذخیره واریزی", true); save.Margin = new Thickness(0, 16, 0, 0);
+        save.Click += (_, _) => { try { var a = long.Parse(amount.Text.Replace(",", "").Replace("٬", "").Trim()); if (a <= 0) throw new ArgumentOutOfRangeException(nameof(amount), "مبلغ باید بیشتر از صفر باشد."); using var ctx = AppDataService.CreateContext(); ctx.CompanyDeposits.Add(new CompanyDeposit { TransactionDate = ParseJalali(date.Text), AmountRial = a, TrackingCode = tracking.Text.Trim(), Description = description.Text.Trim(), PettyCashNumber = number.Text.Trim() }); ctx.SaveChanges(); RefreshDashboard(); ShowDeposits(); } catch (Exception ex) { MessageBox.Show(ex.Message, "بررسی اطلاعات", MessageBoxButton.OK, MessageBoxImage.Warning); } };
+        form.Children.Add(save); Navigate("ثبت واریزی", "ثبت دریافت وجه در دفتر بانکی", PageCard(form));
+    }
+
+    private void ShowPettyCash()
+    {
+        using var db = AppDataService.CreateContext();
+        var panel = new StackPanel(); panel.Children.Add(Text("مدیریت دوره‌ها و شماره‌های تنخواه", 17, true));
+        var grid = new DataGrid { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, Height = 330, Margin = new Thickness(0, 12, 0, 18) };
+        grid.ItemsSource = db.PettyCashFunds.OrderByDescending(x => x.StartDate).ToList().Select(x => new { شماره = x.Number, تاریخ_شروع = Jalali(x.StartDate), مانده_انتقالی = x.CarriedForwardRial.ToString("N0"), وضعیت = x.IsActive ? "فعال" : "بسته", وضعیت_صورت = x.SettlementStatus, توضیح_مالی = x.FinanceFeedback }).ToList(); panel.Children.Add(grid);
+        var form = new StackPanel { MaxWidth = 650 }; form.Children.Add(Text("ایجاد شماره تنخواه جدید", 15, true));
+        var number = Input("شماره تنخواه"); var date = Input("تاریخ شروع شمسی", TodayJalali()); var desc = Input("توضیحات"); AddField(form, "شماره تنخواه", number); AddField(form, "تاریخ شروع", date); AddField(form, "توضیحات", desc);
+        var create = Action("ایجاد و فعال‌سازی شماره جدید", true);
+        create.Click += (_, _) => { try { if (string.IsNullOrWhiteSpace(number.Text)) throw new InvalidOperationException("شماره تنخواه الزامی است."); using var ctx = AppDataService.CreateContext(); if (ctx.PettyCashFunds.Any(x => x.Number == number.Text.Trim())) throw new InvalidOperationException("این شماره قبلاً ثبت شده است."); var previous = ctx.PettyCashFunds.FirstOrDefault(x => x.IsActive); long carry = previous is null ? 0 : CalculatePettyCashBalance(ctx, previous); if (previous is not null) previous.IsActive = false; ctx.PettyCashFunds.Add(new PettyCash { Number = number.Text.Trim(), StartDate = ParseJalali(date.Text), Description = desc.Text.Trim(), CarriedForwardRial = carry, IsActive = true }); ctx.SaveChanges(); RefreshDashboard(); ShowPettyCash(); } catch (Exception ex) { MessageBox.Show(ex.Message, "بررسی اطلاعات", MessageBoxButton.OK, MessageBoxImage.Warning); } };
+        form.Children.Add(create); panel.Children.Add(PageCard(form)); Navigate("شماره‌های تنخواه", "انتقال مانده به‌صورت داخلی و بدون اثر بر حساب بانکی", PageCard(panel));
+    }
+
+    private void ShowReports()
+    {
+        var panel = new StackPanel(); panel.Children.Add(Text("مرکز گزارش‌ها و تحلیل", 18, true));
+        panel.Children.Add(Text("گزارش گردش بانکی، هزینه به تفکیک دسته، اشخاص مرتبط، شماره تنخواه، کارمزدها و واریزی‌های شرکت در این فضای کاری قرار می‌گیرند.", 13));
+        panel.Children.Add(Text("گزارش‌های رسمی صورت تنخواه فقط با انتخاب شماره تنخواه صادر می‌شوند و اطلاعات خصوصی را در بر نمی‌گیرند.", 12));
+        var button = Action("بازگشت به نمای کلی"); button.Click += (_, _) => Dashboard_Click(this, new RoutedEventArgs()); panel.Children.Add(button);
+        Navigate("گزارش‌ها و تحلیل", "دید یکپارچه بر گردش مالی و عملکرد تنخواه", PageCard(panel));
+    }
+
+    private void ShowRecycleBin()
+    {
+        using var db = AppDataService.CreateContext();
+        var panel = new StackPanel(); panel.Children.Add(Text("رکوردهای حذف‌شده — مهلت نگهداری ۶۰ روز", 16, true));
+        var grid = new DataGrid { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, Height = 420, Margin = new Thickness(0, 14, 0, 12) };
+        grid.ItemsSource = db.Expenses.Where(x => x.IsDeleted).ToList().Select(x => new { x.Id, نوع = "هزینه", شرح = x.Description, مبلغ = x.AmountRial.ToString("N0"), حذف_در = x.DeletedAtUtc }).Concat(db.CompanyDeposits.Where(x => x.IsDeleted).ToList().Select(x => new { x.Id, نوع = "واریزی", شرح = x.Description ?? "", مبلغ = x.AmountRial.ToString("N0"), حذف_در = x.DeletedAtUtc })).ToList();
+        panel.Children.Add(grid);
+        var restore = Action("بازیابی رکورد انتخاب‌شده", true);
+        restore.Click += (_, _) => { if (grid.SelectedItem is null) return; var id = (Guid)grid.SelectedItem.GetType().GetProperty("Id")!.GetValue(grid.SelectedItem)!; using var ctx = AppDataService.CreateContext(); var expense = ctx.Expenses.Find(id); if (expense is not null) { expense.IsDeleted = false; expense.DeletedAtUtc = null; } else { var deposit = ctx.CompanyDeposits.Find(id); if (deposit is not null) { deposit.IsDeleted = false; deposit.DeletedAtUtc = null; } } ctx.SaveChanges(); RefreshDashboard(); ShowRecycleBin(); };
+        panel.Children.Add(restore); Navigate("بازیابی و بایگانی", "بازیابی رکوردها و بازگشت اثر مالی آن‌ها", PageCard(panel));
+    }
+
+    private void ShowSettings()
+    {
+        var panel = new StackPanel(); panel.Children.Add(Text("تنظیمات و نگهداری داده‌ها", 18, true));
+        panel.Children.Add(Text($"مسیر پایگاه داده محلی: {AppDataService.DatabasePath}", 12));
+        panel.Children.Add(Text("داده‌ها فقط روی همین دستگاه ذخیره می‌شوند. نسخه پشتیبان باید شامل پایگاه داده و پوشه پیوست‌ها باشد.", 12));
+        var open = Action("باز کردن پوشه داده‌ها"); open.Click += (_, _) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", Path.GetDirectoryName(AppDataService.DatabasePath)!) { UseShellExecute = true }); } catch (Exception ex) { MessageBox.Show(ex.Message); } }; panel.Children.Add(open);
+        Navigate("تنظیمات", "مدیریت داده‌های محلی و ایمنی اطلاعات", PageCard(panel));
+    }
+
+    private void AddField(Panel panel, string caption, Control control)
+    {
+        panel.Children.Add(Text(caption, 11, true)); panel.Children.Add(control);
+    }
+
+    private string Jalali(DateTime date) => $"{_calendar.GetYear(date):0000}/{_calendar.GetMonth(date):00}/{_calendar.GetDayOfMonth(date):00}";
 }
