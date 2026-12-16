@@ -7,6 +7,7 @@ public sealed class Expense
     public DateTime TransactionDate { get; set; }
     public string? CategoryName { get; set; }
     public string Description { get; set; } = string.Empty;
+    public string? StatementNote { get; set; }
     public long AmountRial { get; set; }
     public long BankFeeRial { get; set; }
     public string? BankTrackingCode { get; set; }
