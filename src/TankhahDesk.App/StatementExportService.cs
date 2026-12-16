@@ -80,10 +80,10 @@ internal static class StatementExportService
         if (carryRow > 0) sheet.Cell(carryRow, 8).Value = pettyCash.CarriedForwardRial;
         if (balanceRow > 0) sheet.Cell(balanceRow, 8).FormulaA1 = $"H{carryRow}+H{receivedRow}-H{summaryRow}";
 
-        foreach (var other in workbook.Worksheets.Where(x => x.Name != pettyCash.Number))
-            other.Visibility = XLWorksheetVisibility.Hidden;
         sheet.Visibility = XLWorksheetVisibility.Visible;
         sheet.SetTabActive();
+        foreach (var other in workbook.Worksheets.Where(x => x.Name != pettyCash.Number))
+            other.Visibility = XLWorksheetVisibility.Hidden;
         workbook.SaveAs(outputPath);
         return outputPath;
     }
