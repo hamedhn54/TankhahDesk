@@ -215,13 +215,50 @@ public partial class MainWindow : Window
     private void ShowRecycleBin()
     {
         using var db = AppDataService.CreateContext();
-        var panel = new StackPanel(); panel.Children.Add(Text("رکوردهای حذف‌شده — مهلت نگهداری ۶۰ روز", 16, true));
+        var panel = new StackPanel();
+        panel.Children.Add(Text("رکوردهای حذف‌شده — نگهداری ۶۰ روزه", 16, true));
         var grid = new DataGrid { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, Height = 420, Margin = new Thickness(0, 14, 0, 12) };
-        grid.ItemsSource = db.Expenses.Where(x => x.IsDeleted).ToList().Select(x => new { x.Id, نوع = "هزینه", شرح = x.Description, مبلغ = x.AmountRial.ToString("N0"), حذف_در = x.DeletedAtUtc }).Concat(db.CompanyDeposits.Where(x => x.IsDeleted).ToList().Select(x => new { x.Id, نوع = "واریزی", شرح = x.Description ?? "", مبلغ = x.AmountRial.ToString("N0"), حذف_در = x.DeletedAtUtc })).ToList();
+        var rows = db.Expenses.Where(x => x.IsDeleted).ToList().Select(x => new { x.Id, نوع = "هزینه", شرح = x.Description, مبلغ = x.AmountRial.ToString("N0"), حذف_در = x.DeletedAtUtc })
+            .Concat(db.CompanyDeposits.Where(x => x.IsDeleted).ToList().Select(x => new { x.Id, نوع = "واریزی", شرح = x.Description ?? "", مبلغ = x.AmountRial.ToString("N0"), حذف_در = x.DeletedAtUtc })).ToList();
+        grid.ItemsSource = rows;
         panel.Children.Add(grid);
+        var commands = new WrapPanel();
         var restore = Action("بازیابی رکورد انتخاب‌شده", true);
-        restore.Click += (_, _) => { if (grid.SelectedItem is null) return; var id = (Guid)grid.SelectedItem.GetType().GetProperty("Id")!.GetValue(grid.SelectedItem)!; using var ctx = AppDataService.CreateContext(); var expense = ctx.Expenses.Find(id); if (expense is not null) { expense.IsDeleted = false; expense.DeletedAtUtc = null; } else { var deposit = ctx.CompanyDeposits.Find(id); if (deposit is not null) { deposit.IsDeleted = false; deposit.DeletedAtUtc = null; } } ctx.SaveChanges(); RefreshDashboard(); ShowRecycleBin(); };
-        panel.Children.Add(restore); Navigate("بازیابی و بایگانی", "بازیابی رکوردها و بازگشت اثر مالی آن‌ها", PageCard(panel));
+        restore.Click += (_, _) =>
+        {
+            if (grid.SelectedItem is null) return;
+            var id = (Guid)grid.SelectedItem.GetType().GetProperty("Id")!.GetValue(grid.SelectedItem)!;
+            using var ctx = AppDataService.CreateContext();
+            var expense = ctx.Expenses.Find(id);
+            if (expense is not null) { expense.IsDeleted = false; expense.DeletedAtUtc = null; }
+            else { var deposit = ctx.CompanyDeposits.Find(id); if (deposit is not null) { deposit.IsDeleted = false; deposit.DeletedAtUtc = null; } }
+            ctx.SaveChanges(); RefreshDashboard(); ShowRecycleBin();
+        };
+        var permanent = Action("حذف دائمی انتخاب‌شده");
+        permanent.Click += (_, _) =>
+        {
+            if (grid.SelectedItem is null) return;
+            if (MessageBox.Show("حذف دائمی برگشت‌ناپذیر است. ادامه می‌دهید؟", "تأیید حذف دائمی", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            var id = (Guid)grid.SelectedItem.GetType().GetProperty("Id")!.GetValue(grid.SelectedItem)!;
+            using var ctx = AppDataService.CreateContext();
+            var expense = ctx.Expenses.Find(id);
+            if (expense is not null) ctx.Expenses.Remove(expense);
+            else { var deposit = ctx.CompanyDeposits.Find(id); if (deposit is not null) ctx.CompanyDeposits.Remove(deposit); }
+            ctx.SaveChanges(); ShowRecycleBin(); RefreshDashboard();
+        };
+        var purge = Action("پاکسازی موارد بیش از ۶۰ روز");
+        purge.Click += (_, _) =>
+        {
+            if (MessageBox.Show("تمام رکوردهای حذف‌شده با عمر بیش از ۶۰ روز برای همیشه پاک شوند؟", "پاکسازی بایگانی", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            using var ctx = AppDataService.CreateContext();
+            var cutoff = DateTime.UtcNow.AddDays(-60);
+            ctx.Expenses.RemoveRange(ctx.Expenses.Where(x => x.IsDeleted && x.DeletedAtUtc < cutoff));
+            ctx.CompanyDeposits.RemoveRange(ctx.CompanyDeposits.Where(x => x.IsDeleted && x.DeletedAtUtc < cutoff));
+            ctx.SaveChanges(); ShowRecycleBin();
+        };
+        commands.Children.Add(restore); commands.Children.Add(permanent); commands.Children.Add(purge);
+        panel.Children.Add(commands);
+        Navigate("بازیابی و بایگانی", "بازگردانی اثر مالی یا حذف برگشت‌ناپذیر رکوردها", PageCard(panel));
     }
 
     private void ShowSettings()
