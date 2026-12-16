@@ -353,14 +353,17 @@ public partial class MainWindow : Window
         AddField(form, "تاریخ واریز", date); AddField(form, "مبلغ (ریال)", amount);
         AddField(form, "شماره پیگیری", tracking); AddField(form, "شرح", description); AddField(form, "شماره تنخواه مرتبط", number);
         var receipt = editing?.ReceiptPath;
+        var previousReceipt = editing?.ReceiptPath;
         var receiptLabel = Text(receipt is null ? "رسید پیوست نشده است" : "رسید ثبت شده است", 11);
-        var attach = Action("انتخاب تصویر رسید");
+        var attach = Action("انتخاب یا جایگزینی رسید");
         attach.Click += (_, _) =>
         {
             var dialog = new OpenFileDialog { Filter = "تصویر یا PDF (*.jpg;*.jpeg;*.png;*.pdf)|*.jpg;*.jpeg;*.png;*.pdf" };
             if (dialog.ShowDialog() == true) { receipt = dialog.FileName; receiptLabel.Text = "رسید جدید انتخاب شد"; }
         };
-        form.Children.Add(attach); form.Children.Add(receiptLabel);
+        var clearReceipt = Action("حذف رسید پیوست‌شده");
+        clearReceipt.Click += (_, _) => { receipt = null; receiptLabel.Text = "رسید حذف خواهد شد"; };
+        form.Children.Add(attach); form.Children.Add(clearReceipt); form.Children.Add(receiptLabel);
         var save = Action(editing is null ? "ذخیره واریزی" : "ذخیره تغییرات", true); save.Margin = new Thickness(0, 16, 0, 0);
         save.Click += (_, _) =>
         {
@@ -372,9 +375,13 @@ public partial class MainWindow : Window
                 var item = editingId is null ? new CompanyDeposit() : ctx.CompanyDeposits.First(x => x.Id == editingId.Value);
                 item.TransactionDate = ParseJalali(date.Text); item.AmountRial = a; item.TrackingCode = tracking.Text.Trim();
                 item.Description = description.Text.Trim(); item.PettyCashNumber = number.Text.Trim();
-                if (!string.IsNullOrWhiteSpace(receipt) && receipt != editing?.ReceiptPath) item.ReceiptPath = AppDataService.StoreAttachment(receipt);
+                if (string.IsNullOrWhiteSpace(receipt)) item.ReceiptPath = null;
+                else if (receipt != editing?.ReceiptPath) item.ReceiptPath = AppDataService.StoreAttachment(receipt);
                 if (editingId is null) ctx.CompanyDeposits.Add(item);
-                ctx.SaveChanges(); RefreshDashboard(); ShowDeposits();
+                ctx.SaveChanges();
+                if (!string.IsNullOrWhiteSpace(previousReceipt) && previousReceipt != item.ReceiptPath && File.Exists(previousReceipt))
+                    File.Delete(previousReceipt);
+                RefreshDashboard(); ShowDeposits();
             }
             catch (Exception ex) { MessageBox.Show(ex.Message, "بررسی اطلاعات", MessageBoxButton.OK, MessageBoxImage.Warning); }
         };
