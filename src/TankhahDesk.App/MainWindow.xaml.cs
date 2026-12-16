@@ -188,7 +188,16 @@ public partial class MainWindow : Window
         PettyCashBalanceCalculator.Calculate(p, db.CompanyDeposits.ToList(), db.Expenses.ToList());
 
     private void Dashboard_Click(object sender, RoutedEventArgs e) { PageHost.Content = null; PageHost.Visibility = Visibility.Collapsed; DashboardView.Visibility = Visibility.Visible; PageTitle.Text = "نمای کلی"; PageSubtitle.Text = "نمای هوشمند وضعیت حساب و تنخواه"; RefreshDashboard(); }
-    private void Expenses_Click(object sender, RoutedEventArgs e) => ShowExpenses();
+    private void Expenses_Click(object sender, RoutedEventArgs e)
+    {
+        try { ShowExpenses(); }
+        catch (Exception ex)
+        {
+            AppDataService.LogException("Opening expense management", ex);
+            MessageBox.Show($"صفحه مدیریت هزینه‌ها باز نشد. جزئیات خطا در گزارش برنامه ذخیره شد.\n\n{ex.GetType().Name}: {ex.Message}",
+                "خطا در مدیریت هزینه‌ها", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
     private void Deposits_Click(object sender, RoutedEventArgs e) => ShowDeposits();
     private void PettyCash_Click(object sender, RoutedEventArgs e) => ShowPettyCash();
     private void Reports_Click(object sender, RoutedEventArgs e) => ShowReports();
@@ -291,11 +300,19 @@ public partial class MainWindow : Window
                 },
                 Triggers =
                 {
-                    new Trigger { Property = DataGridCell.IsSelectedProperty, Value = true, Setters =
+                    new DataTrigger
                     {
-                        new Setter(Control.ForegroundProperty, new SolidColorBrush(Color.FromRgb(20, 38, 62))),
-                        new Setter(Control.BackgroundProperty, new SolidColorBrush(Color.FromRgb(204, 225, 249)))
-                    }}
+                        Binding = new System.Windows.Data.Binding("IsSelected")
+                        {
+                            RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(DataGridRow), 1)
+                        },
+                        Value = true,
+                        Setters =
+                        {
+                            new Setter(Control.ForegroundProperty, new SolidColorBrush(Color.FromRgb(20, 32, 48))),
+                            new Setter(Control.BackgroundProperty, new SolidColorBrush(Color.FromRgb(218, 234, 252)))
+                        }
+                    }
                 }
             },
             RowStyle = new Style(typeof(DataGridRow))
@@ -328,7 +345,7 @@ public partial class MainWindow : Window
         grid.Columns.Add(new DataGridTextColumn { Header = "شرح هزینه", Binding = new System.Windows.Data.Binding("Description"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         grid.Columns.Add(new DataGridTextColumn { Header = "مبلغ (ریال)", Binding = new System.Windows.Data.Binding("Amount"), Width = 135 });
         grid.Columns.Add(new DataGridTextColumn { Header = "کارمزد", Binding = new System.Windows.Data.Binding("Fee"), Width = 105 });
-        var rows = db.Expenses.Where(x => !x.IsDeleted).OrderBy(x => x.SortOrder == 0 ? int.MaxValue : x.SortOrder).ThenByDescending(x => x.TransactionDate).ToList()
+        var rows = db.Expenses.Where(x => !x.IsDeleted).OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToList()
             .Select((x, index) => new
             {
                 RowNumber = index + 1, x.Id, Date = Jalali(x.TransactionDate), Number = x.PettyCashNumber, Category = x.CategoryName,
@@ -405,8 +422,10 @@ public partial class MainWindow : Window
                 if (amountValue <= 0 || feeValue < 0 || string.IsNullOrWhiteSpace(InputValue(quickDescription)))
                     throw new InvalidOperationException("شرح الزامی است؛ مبلغ باید مثبت و کارمزد نمی‌تواند منفی باشد.");
                 using var ctx = AppDataService.CreateContext();
+                var nextSortOrder = (ctx.Expenses.Select(x => (int?)x.SortOrder).Max() ?? 0) + 1;
                 ctx.Expenses.Add(new Expense
                 {
+                    SortOrder = nextSortOrder,
                     PettyCashNumber = active.Number,
                     TransactionDate = ParseJalali(InputValue(quickDate)),
                     CategoryName = quickCategory.Text,
@@ -514,7 +533,7 @@ public partial class MainWindow : Window
                     throw new InvalidOperationException("شرح الزامی است؛ مبلغ باید مثبت و کارمزد نمی‌تواند منفی باشد.");
                 foreach (var file in newFiles) attachments.Add(AppDataService.StoreAttachment(file));
                 using var ctx = AppDataService.CreateContext();
-                var item = editingId is null ? new Expense() : ctx.Expenses.First(x => x.Id == editingId.Value);
+                var item = editingId is null ? new Expense { SortOrder = (ctx.Expenses.Select(x => (int?)x.SortOrder).Max() ?? 0) + 1 } : ctx.Expenses.First(x => x.Id == editingId.Value);
                 item.PettyCashNumber = number; item.TransactionDate = ParseJalali(InputValue(date));
                 item.CategoryName = category.Text; item.Description = InputValue(description).Trim();
                 item.AmountRial = amountValue; item.BankFeeRial = feeValue;
