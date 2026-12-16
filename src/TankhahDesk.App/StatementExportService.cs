@@ -22,15 +22,17 @@ internal static class StatementExportService
         }
         else
         {
-            // The supplied workbook contains historical numbered sheets. For a new petty-cash
-            // number, clone the latest numbered statement so its layout and print settings survive.
+            // The output workbook is a separate copy of the user's template. Reuse and rename
+            // the latest numbered sheet rather than reconstructing it, preserving every cell,
+            // merge, row height, print setting and signature block exactly.
             var templateSheet = workbook.Worksheets
                 .Where(x => int.TryParse(x.Name, NumberStyles.None, CultureInfo.InvariantCulture, out _))
                 .OrderByDescending(x => int.Parse(x.Name, CultureInfo.InvariantCulture))
                 .FirstOrDefault();
             if (templateSheet is null)
                 throw new InvalidDataException("در فایل الگو هیچ برگه شماره‌دار معتبری برای ساخت صورت‌حساب وجود ندارد.");
-            sheet = templateSheet.CopyTo(pettyCash.Number);
+            templateSheet.Name = pettyCash.Number;
+            sheet = templateSheet;
         }
 
         var lastUsed = sheet.LastRowUsed()?.RowNumber() ?? 54;
