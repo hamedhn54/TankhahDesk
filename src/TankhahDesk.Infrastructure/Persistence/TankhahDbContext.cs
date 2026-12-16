@@ -8,6 +8,7 @@ public sealed class TankhahDbContext(DbContextOptions<TankhahDbContext> options)
     public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<CompanyDeposit> CompanyDeposits => Set<CompanyDeposit>();
     public DbSet<PettyCash> PettyCashFunds => Set<PettyCash>();
+    public DbSet<ExpenseCategory> ExpenseCategories => Set<ExpenseCategory>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -27,6 +28,12 @@ public sealed class TankhahDbContext(DbContextOptions<TankhahDbContext> options)
             entity.HasKey(x => x.Id);
             entity.Property(x => x.TrackingCode).HasMaxLength(100);
             entity.Property(x => x.Description).HasMaxLength(1000);
+        });
+        modelBuilder.Entity<ExpenseCategory>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            entity.HasIndex(x => x.Name).IsUnique();
         });
         modelBuilder.Entity<PettyCash>(entity =>
         {
