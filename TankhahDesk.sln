@@ -6,7 +6,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TankhahDesk.Core", "src\Tan
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TankhahDesk.Infrastructure", "src\TankhahDesk.Infrastructure\TankhahDesk.Infrastructure.csproj", "{2A8D9A61-2E74-4F91-9A2D-1A1D53A1F002}"
 EndProject
-Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "TankhahDesk.App", "src\TankhahDesk.App\TankhahDesk.App.csproj", "{2A8D9A61-2E74-4F91-9A2D-1A1D53A1F003}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TankhahDesk.App", "src\TankhahDesk.App\TankhahDesk.App.csproj", "{2A8D9A61-2E74-4F91-9A2D-1A1D53A1F003}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TankhahDesk.Tests", "tests\TankhahDesk.Tests\TankhahDesk.Tests.csproj", "{2A8D9A61-2E74-4F91-9A2D-1A1D53A1F004}"
 EndProject
@@ -23,7 +23,7 @@ Global
   {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F002}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
   {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F002}.Release|Any CPU.ActiveCfg = Release|Any CPU
   {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F002}.Debug|Any CPU.Build.0 = Debug|Any CPU
-  {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F002}.Release|Any CPU.Build.0 = Release|Any CPU
+  {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F002}.Release|Any CPU.ActiveCfg = Release|Any CPU
   {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F003}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
   {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F003}.Release|Any CPU.ActiveCfg = Release|Any CPU
   {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F003}.Debug|Any CPU.Build.0 = Debug|Any CPU
