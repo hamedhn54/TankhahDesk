@@ -62,7 +62,18 @@ internal static class AppDataService
                 if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase)) return;
         }
         finally { if (wasClosed) connection.Close(); }
-        db.Database.ExecuteSqlRaw($"ALTER TABLE {table} ADD COLUMN {column} {definition};");
+        var sql = (table, column) switch
+        {
+            ("Expenses", "StatementNote") => "ALTER TABLE Expenses ADD COLUMN StatementNote TEXT NULL;",
+            ("Expenses", "RelatedPeople") => "ALTER TABLE Expenses ADD COLUMN RelatedPeople TEXT NULL;",
+            ("Expenses", "PrivateNote") => "ALTER TABLE Expenses ADD COLUMN PrivateNote TEXT NULL;",
+            ("Expenses", "SearchKeywords") => "ALTER TABLE Expenses ADD COLUMN SearchKeywords TEXT NULL;",
+            ("Expenses", "AttachmentPathsJson") => "ALTER TABLE Expenses ADD COLUMN AttachmentPathsJson TEXT NULL;",
+            ("CompanyDeposits", "ReceiptPath") => "ALTER TABLE CompanyDeposits ADD COLUMN ReceiptPath TEXT NULL;",
+            ("PettyCashFunds", "FinanceFeedback") => "ALTER TABLE PettyCashFunds ADD COLUMN FinanceFeedback TEXT NULL;",
+            _ => throw new InvalidOperationException("Unsupported schema upgrade.")
+        };
+        db.Database.ExecuteSqlRaw(sql);
     }
 
     public static string StoreAttachment(string sourcePath)
