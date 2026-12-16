@@ -255,10 +255,27 @@ public partial class MainWindow : Window
         grid.Columns.Add(new DataGridTextColumn { Header = "شماره پیگیری", Binding = new System.Windows.Data.Binding("Tracking"), Width = 150 });
         grid.Columns.Add(new DataGridTextColumn { Header = "شرح", Binding = new System.Windows.Data.Binding("Description"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         var rows = db.CompanyDeposits.Where(x => !x.IsDeleted).OrderByDescending(x => x.TransactionDate).ToList()
-            .Select(x => new { x.Id, Date = Jalali(x.TransactionDate), Number = x.PettyCashNumber, Amount = x.AmountRial.ToString("N0"), Tracking = x.TrackingCode, Description = x.Description }).ToList();
+            .Select(x => new { x.Id, Date = Jalali(x.TransactionDate), Number = x.PettyCashNumber, Amount = x.AmountRial.ToString("N0"), Tracking = x.TrackingCode, Description = x.Description, Receipt = x.ReceiptPath }).ToList();
+        var search = Input("جستجو در تاریخ، مبلغ، شماره تنخواه، پیگیری و شرح");
+        search.Margin = new Thickness(0, 12, 0, 0);
+        search.TextChanged += (_, _) => grid.ItemsSource = rows.Where(x => $"{x.Date} {x.Number} {x.Amount} {x.Tracking} {x.Description}".Contains(search.Text.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        panel.Children.Add(search);
         grid.ItemsSource = rows; panel.Children.Add(grid);
         var commands = new WrapPanel();
         var edit = Action("ویرایش واریزی"); edit.Click += (_, _) => { if (grid.SelectedItem is null) return; var id = (Guid)grid.SelectedItem.GetType().GetProperty("Id")!.GetValue(grid.SelectedItem)!; ShowDepositForm(id); };
+        var openReceipt = Action("بازکردن رسید واریزی");
+        openReceipt.Click += (_, _) =>
+        {
+            if (grid.SelectedItem is null) return;
+            var receiptPath = (string?)grid.SelectedItem.GetType().GetProperty("Receipt")!.GetValue(grid.SelectedItem);
+            if (string.IsNullOrWhiteSpace(receiptPath) || !File.Exists(receiptPath))
+            {
+                MessageBox.Show("رسید قابل دسترسی برای این واریزی ثبت نشده است.");
+                return;
+            }
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(receiptPath) { UseShellExecute = true });
+        };
+        commands.Children.Add(openReceipt);
         var remove = Action("انتقال به بازیابی"); remove.Click += (_, _) =>
         {
             if (grid.SelectedItem is null) return;
