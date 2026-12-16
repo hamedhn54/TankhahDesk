@@ -1,0 +1,34 @@
+name: Windows build
+on:
+  push:
+    branches: [ main, feature/initial-foundation ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET 11 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Show SDK
+        run: dotnet --info
+      - name: Restore
+        run: dotnet restore TankhahDesk.sln
+      - name: Test core accounting rules
+        run: dotnet test tests/TankhahDesk.Tests/TankhahDesk.Tests.csproj --configuration Release --no-restore
+      - name: Publish Windows x64 self-contained app
+        run: dotnet publish src/TankhahDesk.App/TankhahDesk.App.csproj --configuration Release --runtime win-x64 --self-contained true -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o artifacts/TankhahDesk-win-x64
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: TankhahDesk-Windows-x64
+          path: artifacts/TankhahDesk-win-x64/
+          if-no-files-found: error
+          retention-days: 14
