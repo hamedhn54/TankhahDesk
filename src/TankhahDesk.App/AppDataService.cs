@@ -12,6 +12,20 @@ internal static class AppDataService
     public static string DatabasePath => Path.Combine(RootPath, "tankhahdesk.db");
     public static string AttachmentsPath => Path.Combine(RootPath, "Attachments");
     public static string TemplatePath => Path.Combine(RootPath, "statement-template-path.txt");
+    public static string OpeningBalancePath => Path.Combine(RootPath, "opening-bank-balance-rial.txt");
+
+    public static long GetOpeningBankBalanceRial()
+    {
+        if (!File.Exists(OpeningBalancePath)) return 0;
+        return long.TryParse(File.ReadAllText(OpeningBalancePath).Trim(), out var value) && value >= 0 ? value : 0;
+    }
+
+    public static void SetOpeningBankBalanceRial(long value)
+    {
+        if (value < 0) throw new ArgumentOutOfRangeException(nameof(value), "مانده افتتاحیه نمی‌تواند منفی باشد.");
+        Directory.CreateDirectory(RootPath);
+        File.WriteAllText(OpeningBalancePath, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
 
     public static TankhahDbContext CreateContext()
     {
