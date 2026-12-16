@@ -16,8 +16,22 @@ internal static class StatementExportService
         if (!File.Exists(templatePath)) throw new FileNotFoundException("فایل الگوی اکسل پیدا نشد.", templatePath);
         using var workbook = new XLWorkbook(templatePath);
         IXLWorksheet sheet;
-        try { sheet = workbook.Worksheet(pettyCash.Number); }
-        catch { throw new InvalidOperationException($"در فایل الگو، برگه‌ای با شماره تنخواه {pettyCash.Number} وجود ندارد."); }
+        if (workbook.Worksheets.TryGetWorksheet(pettyCash.Number, out var existingSheet))
+        {
+            sheet = existingSheet;
+        }
+        else
+        {
+            // The supplied workbook contains historical numbered sheets. For a new petty-cash
+            // number, clone the latest numbered statement so its layout and print settings survive.
+            var templateSheet = workbook.Worksheets
+                .Where(x => int.TryParse(x.Name, NumberStyles.None, CultureInfo.InvariantCulture, out _))
+                .OrderByDescending(x => int.Parse(x.Name, CultureInfo.InvariantCulture))
+                .FirstOrDefault();
+            if (templateSheet is null)
+                throw new InvalidDataException("در فایل الگو هیچ برگه شماره‌دار معتبری برای ساخت صورت‌حساب وجود ندارد.");
+            sheet = templateSheet.CopyTo(pettyCash.Number);
+        }
 
         var lastUsed = sheet.LastRowUsed()?.RowNumber() ?? 54;
         var summaryRow = FindLabelRow(sheet, "جمع کل", lastUsed);
