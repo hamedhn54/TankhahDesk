@@ -568,10 +568,57 @@ public partial class MainWindow : Window
             catch (Exception ex) { MessageBox.Show(ex.Message, "خطا در بازیابی", MessageBoxButton.OK, MessageBoxImage.Error); }
             finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
         };
+        var categories = Action("مدیریت دسته‌بندی هزینه‌ها");
+        categories.Click += (_, _) => ShowCategories();
         var open = Action("باز کردن پوشه داده‌ها");
         open.Click += (_, _) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", AppDataService.RootPath) { UseShellExecute = true }); } catch (Exception ex) { MessageBox.Show(ex.Message); } };
-        panel.Children.Add(template); panel.Children.Add(backup); panel.Children.Add(restore); panel.Children.Add(open);
+        panel.Children.Add(template); panel.Children.Add(categories); panel.Children.Add(backup); panel.Children.Add(restore); panel.Children.Add(open);
         Navigate("تنظیمات", "مدیریت داده‌های محلی، الگوی خروجی و ایمنی اطلاعات", PageCard(panel));
+    }
+
+    private void ShowCategories()
+    {
+        using var db = AppDataService.CreateContext();
+        var panel = new StackPanel();
+        panel.Children.Add(Text("مدیریت دسته‌بندی هزینه‌ها", 18, true));
+        var grid = new DataGrid { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, Height = 360, Margin = new Thickness(0, 12, 0, 14) };
+        grid.ItemsSource = db.ExpenseCategories.OrderBy(x => x.Name).ToList().Select(x => new { x.Id, نام = x.Name, وضعیت = x.IsActive ? "فعال" : "غیرفعال", پیش‌فرض = x.IsSystemDefault ? "بله" : "خیر" }).ToList();
+        panel.Children.Add(grid);
+        var name = Input("نام دسته‌بندی");
+        AddField(panel, "نام دسته جدید یا نام جایگزین", name);
+        var commands = new WrapPanel();
+        var add = Action("افزودن دسته", true);
+        add.Click += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(name.Text)) return;
+            using var ctx = AppDataService.CreateContext();
+            var normalized = name.Text.Trim();
+            if (ctx.ExpenseCategories.Any(x => x.Name == normalized)) { MessageBox.Show("این دسته‌بندی قبلاً ثبت شده است."); return; }
+            ctx.ExpenseCategories.Add(new ExpenseCategory { Name = normalized }); ctx.SaveChanges(); ShowCategories();
+        };
+        var rename = Action("تغییر نام دسته انتخاب‌شده");
+        rename.Click += (_, _) =>
+        {
+            if (grid.SelectedItem is null || string.IsNullOrWhiteSpace(name.Text)) return;
+            var id = (Guid)grid.SelectedItem.GetType().GetProperty("Id")!.GetValue(grid.SelectedItem)!;
+            using var ctx = AppDataService.CreateContext(); var category = ctx.ExpenseCategories.Find(id); if (category is null) return;
+            var next = name.Text.Trim();
+            if (ctx.ExpenseCategories.Any(x => x.Name == next && x.Id != id)) { MessageBox.Show("نام انتخابی تکراری است."); return; }
+            var previous = category.Name; category.Name = next;
+            foreach (var expense in ctx.Expenses.Where(x => x.CategoryName == previous)) expense.CategoryName = next;
+            ctx.SaveChanges(); ShowCategories();
+        };
+        var deactivate = Action("غیرفعال‌سازی دسته");
+        deactivate.Click += (_, _) =>
+        {
+            if (grid.SelectedItem is null) return;
+            var id = (Guid)grid.SelectedItem.GetType().GetProperty("Id")!.GetValue(grid.SelectedItem)!;
+            using var ctx = AppDataService.CreateContext(); var category = ctx.ExpenseCategories.Find(id); if (category is null) return;
+            if (ctx.Expenses.Any(x => x.CategoryName == category.Name && !x.IsDeleted)) { MessageBox.Show("این دسته هنوز در هزینه‌های فعال استفاده شده است و قابل غیرفعال‌سازی نیست."); return; }
+            category.IsActive = false; ctx.SaveChanges(); ShowCategories();
+        };
+        commands.Children.Add(add); commands.Children.Add(rename); commands.Children.Add(deactivate); panel.Children.Add(commands);
+        Navigate("دسته‌بندی هزینه‌ها", "افزودن، تغییر نام و غیرفعال‌سازی دسته‌های بلااستفاده", PageCard(panel));
     }
 
     private static void CopyDirectory(string source, string destination)
