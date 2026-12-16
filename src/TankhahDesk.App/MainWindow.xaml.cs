@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -44,7 +45,7 @@ public partial class MainWindow : Window
 
     private static string Money(long value) => $"{value:N0} ریال";
     private static TextBlock Text(string value, double size = 12, bool bold = false) =>
-        new(value) { FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Foreground = new SolidColorBrush(Color.FromRgb(37, 53, 75)), Margin = new Thickness(0, 5, 0, 5) };
+        new() { Text = value, FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Foreground = new SolidColorBrush(Color.FromRgb(37, 53, 75)), Margin = new Thickness(0, 5, 0, 5) };
     private static TextBox Input(string hint, string? value = null) =>
         new() { Text = value ?? "", ToolTip = hint, Height = 38, Padding = new Thickness(10, 7, 10, 7), FontSize = 12, BorderBrush = new SolidColorBrush(Color.FromRgb(220, 227, 236)), BorderThickness = new Thickness(1), Background = Brushes.White };
     private static Button Action(string caption, bool primary = false) =>
