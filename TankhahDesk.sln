@@ -1,0 +1,36 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TankhahDesk.Core", "src\TankhahDesk.Core\TankhahDesk.Core.csproj", "{2A8D9A61-2E74-4F91-9A2D-1A1D53A1F001}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TankhahDesk.Infrastructure", "src\TankhahDesk.Infrastructure\TankhahDesk.Infrastructure.csproj", "{2A8D9A61-2E74-4F91-9A2D-1A1D53A1F002}"
+EndProject
+Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "TankhahDesk.App", "src\TankhahDesk.App\TankhahDesk.App.csproj", "{2A8D9A61-2E74-4F91-9A2D-1A1D53A1F003}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TankhahDesk.Tests", "tests\TankhahDesk.Tests\TankhahDesk.Tests.csproj", "{2A8D9A61-2E74-4F91-9A2D-1A1D53A1F004}"
+EndProject
+Global
+ GlobalSection(SolutionConfigurationPlatforms) = preSolution
+  Debug|Any CPU = Debug|Any CPU
+  Release|Any CPU = Release|Any CPU
+ EndGlobalSection
+ GlobalSection(ProjectConfigurationPlatforms) = postSolution
+  {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F001}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F001}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F001}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F001}.Release|Any CPU.Build.0 = Release|Any CPU
+  {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F002}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F002}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F002}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F002}.Release|Any CPU.Build.0 = Release|Any CPU
+  {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F003}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F003}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F003}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F003}.Release|Any CPU.Build.0 = Release|Any CPU
+  {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F004}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F004}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F004}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {2A8D9A61-2E74-4F91-9A2D-1A1D53A1F004}.Release|Any CPU.Build.0 = Release|Any CPU
+ EndGlobalSection
+EndGlobal
