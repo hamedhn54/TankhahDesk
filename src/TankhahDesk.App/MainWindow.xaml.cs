@@ -77,6 +77,8 @@ public partial class MainWindow : Window
     private static string InputValue(TextBox box) =>
         box.Text == (string?)box.Tag ? "" : box.Text.Trim();
 
+    private static string InputValue(ComboBox box) => (box.Text ?? "").Trim();
+
     private static TextBox MoneyInput(string hint, string? value = null)
     {
         var box = Input(hint, string.IsNullOrWhiteSpace(value) ? null : FormatDigits(value));
@@ -223,10 +225,30 @@ public partial class MainWindow : Window
         _expenseEntryDate ??= TodayJalali();
         var quickDate = Input("تاریخ شمسی", _expenseEntryDate);
         var quickCategory = new ComboBox { ItemsSource = categoryNames, SelectedIndex = 0, Height = 38, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(3) };
-        var quickDescription = Input("شرح کوتاه هزینه");
+        var priorDescriptions = db.Expenses.Where(x => !x.IsDeleted && x.Description != "")
+            .Select(x => x.Description).Distinct().OrderBy(x => x).ToList();
+        var quickDescription = new ComboBox
+        {
+            IsEditable = true, IsTextSearchEnabled = true, StaysOpenOnEdit = true,
+            ItemsSource = priorDescriptions, ToolTip = "شرح هزینه؛ از پیشنهادهای قبلی انتخاب کنید یا شرح جدید تایپ کنید.",
+            Height = 38, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(3),
+            VerticalContentAlignment = VerticalAlignment.Center
+        };
         var quickAmount = MoneyInput("مبلغ هزینه به ریال");
         var quickFee = MoneyInput("کارمزد بانکی به ریال");
-        foreach (var control in new Control[] { quickDate, quickCategory, quickDescription, quickAmount, quickFee })
+        var quickPeople = Input("اشخاص مرتبط (اختیاری)");
+        var quickAttachmentPaths = new List<string>();
+        var quickAttachmentLabel = Text("پیوستی انتخاب نشده", 10);
+        var quickAttach = Action("＋ افزودن پیوست");
+        quickAttach.Click += (_, _) =>
+        {
+            var picker = new OpenFileDialog { Filter = "فایل‌های مجاز|*.jpg;*.jpeg;*.png;*.pdf", Multiselect = true };
+            if (picker.ShowDialog() != true) return;
+            foreach (var file in picker.FileNames)
+                if (!quickAttachmentPaths.Contains(file, StringComparer.OrdinalIgnoreCase)) quickAttachmentPaths.Add(file);
+            quickAttachmentLabel.Text = quickAttachmentPaths.Count == 0 ? "پیوستی انتخاب نشده" : $"{quickAttachmentPaths.Count} فایل برای پیوست انتخاب شد";
+        };
+        foreach (var control in new Control[] { quickDate, quickCategory, quickDescription, quickAmount, quickFee, quickPeople })
         {
             control.Margin = new Thickness(3);
             control.PreviewKeyDown += (_, keyEvent) =>
@@ -238,6 +260,12 @@ public partial class MainWindow : Window
             quickFields.Children.Add(control);
         }
         quick.Children.Add(quickFields);
+        var quickExtra = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), VerticalAlignment = VerticalAlignment.Center };
+        quickPeople.Width = 320;
+        quickExtra.Children.Add(quickPeople);
+        quickExtra.Children.Add(quickAttach);
+        quickExtra.Children.Add(quickAttachmentLabel);
+        quick.Children.Add(quickExtra);
         var quickActions = new DockPanel();
         var hint = Text("Enter در هر فیلد و Tab برای رفتن به فیلد بعدی؛ اطلاعات تکمیلی از جزئیات هر ردیف قابل ثبت است.", 10);
         quickActions.Children.Add(hint);
@@ -253,6 +281,23 @@ public partial class MainWindow : Window
             AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false,
             MinHeight = 260, MaxHeight = 430, Height = 360,
             RowHeight = 27, FontSize = 11,
+            CellStyle = new Style(typeof(DataGridCell))
+            {
+                Setters =
+                {
+                    new Setter(Control.ForegroundProperty, new SolidColorBrush(Color.FromRgb(38, 52, 72))),
+                    new Setter(Control.BackgroundProperty, Brushes.Transparent),
+                    new Setter(Control.BorderThicknessProperty, new Thickness(0))
+                },
+                Triggers =
+                {
+                    new Trigger { Property = DataGridCell.IsSelectedProperty, Value = true, Setters =
+                    {
+                        new Setter(Control.ForegroundProperty, new SolidColorBrush(Color.FromRgb(20, 38, 62))),
+                        new Setter(Control.BackgroundProperty, new SolidColorBrush(Color.FromRgb(204, 225, 249)))
+                    }}
+                }
+            },
             RowStyle = new Style(typeof(DataGridRow))
             {
                 Setters =
@@ -365,7 +410,9 @@ public partial class MainWindow : Window
                     PettyCashNumber = active.Number,
                     TransactionDate = ParseJalali(InputValue(quickDate)),
                     CategoryName = quickCategory.Text,
-                    Description = InputValue(quickDescription).Trim(),
+                    Description = InputValue(quickDescription),
+                    RelatedPeople = InputValue(quickPeople),
+                    AttachmentPathsJson = quickAttachmentPaths.Count == 0 ? null : JsonSerializer.Serialize(quickAttachmentPaths.Select(AppDataService.StoreAttachment).ToList()),
                     AmountRial = amountValue,
                     BankFeeRial = feeValue
                 });
