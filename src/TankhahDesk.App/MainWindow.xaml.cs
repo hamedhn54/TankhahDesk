@@ -172,7 +172,7 @@ public partial class MainWindow : Window
         };
         var quick = new StackPanel();
         quick.Children.Add(Text(active is null ? "برای ثبت هزینه ابتدا یک دوره تنخواه فعال ایجاد کنید." : $"ثبت فوری در تنخواه شماره {active.Number}", 12, true));
-        var quickFields = new UniformGrid { Columns = 5, Margin = new Thickness(0, 7, 0, 8) };
+        var quickFields = new System.Windows.Controls.Primitives.UniformGrid { Columns = 5, Margin = new Thickness(0, 7, 0, 8) };
         var quickDate = Input("تاریخ شمسی", TodayJalali());
         var quickCategory = new ComboBox { ItemsSource = categoryNames, SelectedIndex = 0, Height = 38, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(3) };
         var quickDescription = Input("شرح کوتاه هزینه");
