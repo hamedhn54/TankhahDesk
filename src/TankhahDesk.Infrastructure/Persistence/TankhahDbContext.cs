@@ -15,23 +15,25 @@ public sealed class TankhahDbContext(DbContextOptions<TankhahDbContext> options)
         {
             entity.HasKey(x => x.Id);
             entity.Property(x => x.PettyCashNumber).HasMaxLength(50).IsRequired();
-            entity.Property(x => x.CategoryName).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.CategoryName).HasMaxLength(100);
             entity.Property(x => x.Description).HasMaxLength(1000).IsRequired();
+            entity.Property(x => x.RelatedPeople).HasMaxLength(1000);
+            entity.Property(x => x.PrivateNote).HasMaxLength(4000);
+            entity.Property(x => x.SearchKeywords).HasMaxLength(1000);
             entity.HasIndex(x => new { x.PettyCashNumber, x.TransactionDate });
         });
-
         modelBuilder.Entity<CompanyDeposit>(entity =>
         {
             entity.HasKey(x => x.Id);
             entity.Property(x => x.TrackingCode).HasMaxLength(100);
             entity.Property(x => x.Description).HasMaxLength(1000);
         });
-
         modelBuilder.Entity<PettyCash>(entity =>
         {
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Number).HasMaxLength(50).IsRequired();
             entity.Property(x => x.SettlementStatus).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.FinanceFeedback).HasMaxLength(4000);
             entity.HasIndex(x => x.Number).IsUnique();
         });
     }
