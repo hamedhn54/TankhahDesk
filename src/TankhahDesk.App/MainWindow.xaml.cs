@@ -97,6 +97,42 @@ public partial class MainWindow : Window
         SettlementStatusLabel.Text = active is null ? "هنوز تنخواهی ایجاد نشده است" : active.SettlementStatus;
         var recent = expenses.OrderByDescending(x => x.TransactionDate).Take(5).Select(x => $"{x.Description}   •   {Money(x.AmountRial + x.BankFeeRial)}").ToArray();
         RecentTransactionsPlaceholder.Text = recent.Length == 0 ? "پس از ثبت اولین تراکنش، گردش‌های اخیر در این بخش نمایش داده می‌شوند." : string.Join("\n\n", recent);
+
+        CategoryChartHost.Children.Clear();
+        var categoryTotals = expenses
+            .GroupBy(x => string.IsNullOrWhiteSpace(x.CategoryName) ? "بدون دسته" : x.CategoryName!)
+            .Select(g => new { Name = g.Key, Amount = g.Aggregate(0L, (sum, item) => checked(sum + item.AmountRial)) })
+            .OrderByDescending(x => x.Amount).Take(6).ToList();
+        if (categoryTotals.Count == 0)
+        {
+            CategoryChartHost.Children.Add(Text("هنوز هزینه‌ای برای تحلیل ثبت نشده است.", 11));
+        }
+        else
+        {
+            var max = Math.Max(1L, categoryTotals.Max(x => x.Amount));
+            foreach (var item in categoryTotals)
+            {
+                var row = new StackPanel { Margin = new Thickness(0, 5, 0, 8) };
+                var header = new DockPanel();
+                header.Children.Add(Text(item.Name, 11, true));
+                var amountText = Text(item.Amount.ToString("N0") + " ریال", 10);
+                DockPanel.SetDock(amountText, Dock.Left);
+                header.Children.Add(amountText);
+                row.Children.Add(header);
+                var track = new Border { Height = 9, Background = new SolidColorBrush(Color.FromRgb(238, 242, 247)), CornerRadius = new CornerRadius(5), ClipToBounds = true };
+                var fill = new Border
+                {
+                    Height = 9,
+                    Width = Math.Max(4, 300d * item.Amount / max),
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    CornerRadius = new CornerRadius(5),
+                    Background = new LinearGradientBrush(Color.FromRgb(75, 140, 231), Color.FromRgb(32, 166, 154), 0)
+                };
+                track.Child = fill;
+                row.Children.Add(track);
+                CategoryChartHost.Children.Add(row);
+            }
+        }
     }
 
     private static long CalculatePettyCashBalance(TankhahDesk.Infrastructure.Persistence.TankhahDbContext db, PettyCash p) =>
