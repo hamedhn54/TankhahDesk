@@ -11,6 +11,9 @@
     <PublishSingleFile>false</PublishSingleFile>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.105.0" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\TankhahDesk.Core\TankhahDesk.Core.csproj" />
     <ProjectReference Include="..\TankhahDesk.Infrastructure\TankhahDesk.Infrastructure.csproj" />
   </ItemGroup>
