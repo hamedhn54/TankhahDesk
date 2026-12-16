@@ -14,5 +14,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\TankhahDesk.Core\TankhahDesk.Core.csproj" />
+    <ProjectReference Include="..\..\src\TankhahDesk.Infrastructure\TankhahDesk.Infrastructure.csproj" />
   </ItemGroup>
 </Project>
