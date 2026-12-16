@@ -362,6 +362,35 @@ public partial class MainWindow : Window
             catch (Exception ex) { MessageBox.Show(ex.Message, "خطا در خروجی اکسل", MessageBoxButton.OK, MessageBoxImage.Error); }
         };
         panel.Children.Add(export);
+        var pdfExport = Action("خروجی PDF با حفظ صفحه‌بندی اکسل");
+        pdfExport.Click += (_, _) =>
+        {
+            if (grid.SelectedItem is null) { MessageBox.Show("برای خروجی، شماره تنخواه موردنظر را انتخاب کنید."); return; }
+            var numberValue = (string)grid.SelectedItem.GetType().GetProperty("شماره")!.GetValue(grid.SelectedItem)!;
+            var templatePath = File.Exists(AppDataService.TemplatePath) ? File.ReadAllText(AppDataService.TemplatePath) : "";
+            if (!File.Exists(templatePath))
+            {
+                var open = new OpenFileDialog { Filter = "Excel Workbook (*.xlsx)|*.xlsx", Title = "انتخاب فایل الگوی اصلی صورت‌حساب تنخواه" };
+                if (open.ShowDialog() != true) return;
+                templatePath = open.FileName; File.WriteAllText(AppDataService.TemplatePath, templatePath);
+            }
+            var save = new SaveFileDialog { Filter = "PDF (*.pdf)|*.pdf", FileName = $"صورت‌حساب-تنخواه-{numberValue}.pdf" };
+            if (save.ShowDialog() != true) return;
+            var tempXlsx = Path.Combine(Path.GetTempPath(), $"TankhahDesk-Statement-{Guid.NewGuid():N}.xlsx");
+            try
+            {
+                using var ctx = AppDataService.CreateContext();
+                var petty = ctx.PettyCashFunds.First(x => x.Number == numberValue);
+                var expenses = ctx.Expenses.Where(x => !x.IsDeleted && x.PettyCashNumber == numberValue).OrderBy(x => x.TransactionDate).ToList();
+                var deposits = ctx.CompanyDeposits.Where(x => !x.IsDeleted && x.PettyCashNumber == numberValue).ToList();
+                StatementExportService.Export(templatePath, tempXlsx, petty, expenses, deposits);
+                StatementExportService.ExportPdfUsingExcel(tempXlsx, save.FileName);
+                MessageBox.Show("فایل PDF با صفحه‌بندی تعریف‌شده در فایل اکسل ساخته شد.", "خروجی موفق", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "خطا در خروجی PDF", MessageBoxButton.OK, MessageBoxImage.Error); }
+            finally { if (File.Exists(tempXlsx)) File.Delete(tempXlsx); }
+        };
+        panel.Children.Add(pdfExport);
 
         var form = new StackPanel { MaxWidth = 650, Margin = new Thickness(0, 20, 0, 0) };
         form.Children.Add(Text("ایجاد شماره تنخواه جدید", 15, true));
