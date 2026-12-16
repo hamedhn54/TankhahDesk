@@ -257,7 +257,7 @@ public partial class MainWindow : Window
                 if (!quickAttachmentPaths.Contains(file, StringComparer.OrdinalIgnoreCase)) quickAttachmentPaths.Add(file);
             quickAttachmentLabel.Text = quickAttachmentPaths.Count == 0 ? "پیوستی انتخاب نشده" : $"{quickAttachmentPaths.Count} فایل برای پیوست انتخاب شد";
         };
-        foreach (var control in new Control[] { quickDate, quickCategory, quickDescription, quickAmount, quickFee, quickPeople })
+        foreach (var control in new Control[] { quickDate, quickCategory, quickDescription, quickAmount, quickFee })
         {
             control.Margin = new Thickness(3);
             control.PreviewKeyDown += (_, keyEvent) =>
