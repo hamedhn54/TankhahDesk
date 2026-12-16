@@ -234,15 +234,41 @@ public partial class MainWindow : Window
         _expenseEntryDate ??= TodayJalali();
         var quickDate = Input("تاریخ شمسی", _expenseEntryDate);
         var quickCategory = new ComboBox { ItemsSource = categoryNames, SelectedIndex = 0, Height = 38, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(3) };
+        // Keep the user's text intact while showing a separate, filtered dropdown of up to six prior descriptions.
         var priorDescriptions = db.Expenses.Where(x => !x.IsDeleted && x.Description != "")
-            .Select(x => x.Description).Distinct().OrderBy(x => x).ToList();
+            .OrderByDescending(x => x.SortOrder).Select(x => x.Description).Take(300).ToList()
+            .Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
         var quickDescription = new ComboBox
         {
-            IsEditable = true, IsTextSearchEnabled = true, StaysOpenOnEdit = true,
-            ItemsSource = priorDescriptions, ToolTip = "شرح هزینه؛ از پیشنهادهای قبلی انتخاب کنید یا شرح جدید تایپ کنید.",
+            IsEditable = true, IsTextSearchEnabled = false, StaysOpenOnEdit = true,
+            ItemsSource = priorDescriptions.Take(6).ToList(), MaxDropDownHeight = 220,
+            ToolTip = "شرح را تایپ کنید؛ حداکثر ۶ پیشنهاد مرتبط در فهرست کشویی نمایش داده می‌شود. انتخاب پیشنهاد اختیاری است.",
             Height = 38, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(3),
             VerticalContentAlignment = VerticalAlignment.Center
         };
+        quickDescription.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) =>
+        {
+            var typed = quickDescription.Text.Trim();
+            var matches = string.IsNullOrWhiteSpace(typed)
+                ? priorDescriptions.Take(6).ToList()
+                : priorDescriptions
+                    .Select((description, index) => new
+                    {
+                        Description = description,
+                        Index = index,
+                        Rank = description.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase) ? 0
+                            : description.Contains(typed, StringComparison.CurrentCultureIgnoreCase) ? 1 : 2
+                    })
+                    .Where(x => x.Rank < 2)
+                    .OrderBy(x => x.Rank).ThenBy(x => x.Index)
+                    .Take(6).Select(x => x.Description).ToList();
+
+            var currentText = quickDescription.Text;
+            quickDescription.ItemsSource = matches;
+            quickDescription.Text = currentText;
+            quickDescription.CaretIndex = currentText.Length;
+            quickDescription.IsDropDownOpen = matches.Count > 0;
+        }));
         var quickAmount = MoneyInput("مبلغ هزینه به ریال");
         var quickFee = MoneyInput("کارمزد بانکی به ریال");
         var quickPeople = Input("اشخاص مرتبط (اختیاری)");
