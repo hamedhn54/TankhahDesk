@@ -311,7 +311,7 @@ public partial class MainWindow : Window
         quickExtra.Children.Add(quickAttachmentLabel);
         quick.Children.Add(quickExtra);
         var quickActions = new DockPanel();
-        var hint = Text("Enter در هر فیلد و Tab برای رفتن به فیلد بعدی؛ اطلاعات تکمیلی از جزئیات هر ردیف قابل ثبت است.", 10);
+        var hint = Text("برای تغییر ترتیب، ردیف را با ماوس بکشید و روی محل جدید رها کنید؛ هنگام جستجو مرتب‌سازی دستی غیرفعال است.", 10);
         quickActions.Children.Add(hint);
         var quickSave = Action("＋ ثبت سریع هزینه", true);
         DockPanel.SetDock(quickSave, Dock.Left); quickActions.Children.Add(quickSave);
@@ -323,6 +323,7 @@ public partial class MainWindow : Window
         var grid = new DataGrid
         {
             AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false,
+            AllowDrop = true,
             MinHeight = 260, MaxHeight = 430, Height = 360,
             RowHeight = 27, FontSize = 11,
             CellStyle = new Style(typeof(DataGridCell))
@@ -381,20 +382,57 @@ public partial class MainWindow : Window
         grid.Columns.Add(new DataGridTextColumn { Header = "مبلغ (ریال)", Binding = new System.Windows.Data.Binding("Amount"), Width = 135 });
         grid.Columns.Add(new DataGridTextColumn { Header = "کارمزد", Binding = new System.Windows.Data.Binding("Fee"), Width = 105 });
         var rows = db.Expenses.Where(x => !x.IsDeleted).OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToList()
-            .Select((x, index) => new
+            .Select((x, index) => new ExpenseGridRow
             {
-                RowNumber = index + 1, x.Id, Date = Jalali(x.TransactionDate), Number = x.PettyCashNumber, Category = x.CategoryName,
+                RowNumber = index + 1, Id = x.Id, Date = Jalali(x.TransactionDate), Number = x.PettyCashNumber, Category = x.CategoryName,
                 Description = x.Description, Amount = x.AmountRial.ToString("N0"), Fee = x.BankFeeRial.ToString("N0"),
                 Search = $"{x.RelatedPeople} {x.PrivateNote} {x.SearchKeywords} {x.BankTrackingCode} {x.StatementNote} {x.AmountRial} {x.BankFeeRial}",
                 People = x.RelatedPeople, PrivateNote = x.PrivateNote, Keywords = x.SearchKeywords,
-                Tracking = x.BankTrackingCode, StatementNote = x.StatementNote,
-                Attachments = x.AttachmentPathsJson
+                Tracking = x.BankTrackingCode, StatementNote = x.StatementNote, Attachments = x.AttachmentPathsJson
             }).ToList();
         grid.ItemsSource = rows;
         search.TextChanged += (_, _) =>
         {
             grid.ItemsSource = rows.Where(x => $"{x.Description} {x.Category} {x.Number} {x.Date} {x.Amount} {x.Fee} {x.Search}"
                 .Contains(search.Text.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        };
+
+        // Drag a row onto another row to persist a custom order. Search-filtered results are not reorderable.
+        System.Windows.Point? dragStart = null;
+        grid.PreviewMouseLeftButtonDown += (_, e) => dragStart = e.GetPosition(grid);
+        grid.PreviewMouseLeftButtonUp += (_, _) => dragStart = null;
+        grid.MouseMove += (_, e) =>
+        {
+            if (e.LeftButton != System.Windows.Input.MouseButtonState.Pressed || dragStart is null ||
+                !string.IsNullOrWhiteSpace(search.Text) || grid.SelectedItem is not ExpenseGridRow selected) return;
+            var current = e.GetPosition(grid);
+            if (Math.Abs(current.X - dragStart.Value.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(current.Y - dragStart.Value.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            dragStart = null;
+            DragDrop.DoDragDrop(grid, selected, DragDropEffects.Move);
+        };
+        grid.Drop += (_, e) =>
+        {
+            if (!string.IsNullOrWhiteSpace(search.Text) || e.Data.GetData(typeof(ExpenseGridRow)) is not ExpenseGridRow dragged ||
+                e.OriginalSource is not DependencyObject source) return;
+            var targetContainer = FindVisualParent<DataGridRow>(source);
+            if (targetContainer?.Item is not ExpenseGridRow target || dragged.Id == target.Id) return;
+            var oldIndex = rows.FindIndex(x => x.Id == dragged.Id);
+            var newIndex = rows.FindIndex(x => x.Id == target.Id);
+            if (oldIndex < 0 || newIndex < 0) return;
+            rows.RemoveAt(oldIndex);
+            rows.Insert(newIndex, dragged);
+            for (var i = 0; i < rows.Count; i++) rows[i].RowNumber = i + 1;
+            grid.ItemsSource = null;
+            grid.ItemsSource = rows;
+            grid.SelectedItem = dragged;
+            using var reorderDb = AppDataService.CreateContext();
+            var activeExpenses = reorderDb.Expenses.Where(x => !x.IsDeleted).ToList();
+            var orderById = rows.Select((row, index) => new { row.Id, SortOrder = index + 1 }).ToDictionary(x => x.Id, x => x.SortOrder);
+            foreach (var expense in activeExpenses)
+                if (orderById.TryGetValue(expense.Id, out var sortOrder)) expense.SortOrder = sortOrder;
+            reorderDb.SaveChanges();
+            e.Handled = true;
         };
 
         var details = new Border
@@ -481,6 +519,32 @@ public partial class MainWindow : Window
         var footer = Text($"تعداد نمایش: {rows.Count:N0}     مجموع هزینه‌ها: {Money(rows.Sum(x => ParseRial(x.Amount)))}", 11, true);
         panel.Children.Add(footer);
         Navigate("مدیریت هزینه‌ها", "ثبت فوری در جدول، فرم کامل برای اطلاعات تکمیلی و جزئیات بازشونده هر ردیف", PageCard(panel));
+    }
+
+    private sealed class ExpenseGridRow
+    {
+        public int RowNumber { get; set; }
+        public Guid Id { get; set; }
+        public string Date { get; set; } = "";
+        public string Number { get; set; } = "";
+        public string? Category { get; set; }
+        public string Description { get; set; } = "";
+        public string Amount { get; set; } = "";
+        public string Fee { get; set; } = "";
+        public string Search { get; set; } = "";
+        public string? People { get; set; }
+        public string? PrivateNote { get; set; }
+        public string? Keywords { get; set; }
+        public string? Tracking { get; set; }
+        public string? StatementNote { get; set; }
+        public string? Attachments { get; set; }
+    }
+
+    private static T? FindVisualParent<T>(DependencyObject child) where T : DependencyObject
+    {
+        var parent = VisualTreeHelper.GetParent(child);
+        while (parent is not null && parent is not T) parent = VisualTreeHelper.GetParent(parent);
+        return parent as T;
     }
 
     private static string Blank(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
