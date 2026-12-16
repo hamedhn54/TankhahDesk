@@ -13,6 +13,7 @@ public sealed class Expense
     public string? RelatedPeople { get; set; }
     public string? PrivateNote { get; set; }
     public string? SearchKeywords { get; set; }
+    public string? AttachmentPathsJson { get; set; }
     public bool IsDeleted { get; set; }
     public DateTime? DeletedAtUtc { get; set; }
 }
