@@ -85,7 +85,7 @@ public partial class MainWindow : Window
         var expenseTotal = expenses.Aggregate(0L, (s, x) => checked(s + x.AmountRial));
         var fees = expenses.Aggregate(0L, (s, x) => checked(s + x.BankFeeRial));
         var depositTotal = deposits.Aggregate(0L, (s, x) => checked(s + x.AmountRial));
-        var bank = depositTotal - expenseTotal - fees;
+        var bank = checked(AppDataService.GetOpeningBankBalanceRial() + depositTotal - expenseTotal - fees);
         var pettyBalance = active is null ? 0 : CalculatePettyCashBalance(db, active);
         BankBalanceLabel.Text = Money(bank);
         DepositsTotalLabel.Text = depositTotal.ToString("N0");
@@ -131,9 +131,9 @@ public partial class MainWindow : Window
         var rows = db.Expenses.Where(x => !x.IsDeleted).OrderByDescending(x => x.TransactionDate).ToList()
             .Select(x => new { x.Id, Date = Jalali(x.TransactionDate), Number = x.PettyCashNumber, Category = x.CategoryName, Description = x.Description,
                 Amount = x.AmountRial.ToString("N0"), Fee = x.BankFeeRial.ToString("N0"),
-                Search = $"{x.RelatedPeople} {x.PrivateNote} {x.SearchKeywords} {x.BankTrackingCode}" }).ToList();
+                Search = $"{x.RelatedPeople} {x.PrivateNote} {x.SearchKeywords} {x.BankTrackingCode} {x.AmountRial} {x.BankFeeRial}" }).ToList();
         grid.ItemsSource = rows;
-        search.TextChanged += (_, _) => grid.ItemsSource = rows.Where(x => $"{x.Description} {x.Category} {x.Number} {x.Search}".Contains(search.Text, StringComparison.OrdinalIgnoreCase)).ToList();
+        search.TextChanged += (_, _) => grid.ItemsSource = rows.Where(x => $"{x.Description} {x.Category} {x.Number} {x.Date} {x.Amount} {x.Fee} {x.Search}".Contains(search.Text.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
         var commands = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
         var edit = Action("ویرایش هزینه");
         edit.Click += (_, _) => { if (grid.SelectedItem is null) return; var id = (Guid)grid.SelectedItem.GetType().GetProperty("Id")!.GetValue(grid.SelectedItem)!; ShowExpenseForm(id); };
@@ -144,9 +144,10 @@ public partial class MainWindow : Window
             var id = (Guid)grid.SelectedItem.GetType().GetProperty("Id")!.GetValue(grid.SelectedItem)!;
             using var ctx = AppDataService.CreateContext(); var item = ctx.Expenses.Find(id);
             var files = item?.AttachmentPathsJson is null ? new List<string>() : JsonSerializer.Deserialize<List<string>>(item.AttachmentPathsJson) ?? new List<string>();
-            var file = files.FirstOrDefault(File.Exists);
-            if (file is null) { MessageBox.Show("پیوست قابل دسترسی برای این هزینه ثبت نشده است."); return; }
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true });
+            var available = files.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (available.Count == 0) { MessageBox.Show("پیوست قابل دسترسی برای این هزینه ثبت نشده است."); return; }
+            foreach (var file in available)
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true });
         };
         var remove = Action("انتقال به بازیابی");
         remove.Click += (_, _) =>
@@ -565,6 +566,23 @@ public partial class MainWindow : Window
         panel.Children.Add(Text("تنظیمات و نگهداری داده‌ها", 18, true));
         panel.Children.Add(Text($"مسیر پایگاه داده محلی: {AppDataService.DatabasePath}", 12));
         panel.Children.Add(Text("داده‌ها فقط روی همین دستگاه ذخیره می‌شوند. پشتیبان شامل پایگاه داده و پیوست‌ها خواهد بود.", 12));
+        var openingBalance = Input("مانده افتتاحیه حساب بانکی به ریال", AppDataService.GetOpeningBankBalanceRial().ToString("N0"));
+        AddField(panel, "مانده افتتاحیه حساب بانکی (ریال)", openingBalance);
+        var saveOpeningBalance = Action("ذخیره مانده افتتاحیه");
+        saveOpeningBalance.Click += (_, _) =>
+        {
+            try
+            {
+                var raw = openingBalance.Text.Replace(",", "").Replace("٬", "").Trim();
+                if (!long.TryParse(raw, out var value) || value < 0)
+                    throw new InvalidOperationException("مانده افتتاحیه باید عدد صحیح و غیرمنفی به ریال باشد.");
+                AppDataService.SetOpeningBankBalanceRial(value);
+                RefreshDashboard();
+                MessageBox.Show("مانده افتتاحیه ذخیره شد و در مانده بانکی محاسبه می‌شود.", "تنظیمات حساب", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "مانده افتتاحیه", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        };
+        panel.Children.Add(saveOpeningBalance);
         var template = Action("انتخاب فایل الگوی صورت‌حساب اکسل");
         template.Click += (_, _) =>
         {
