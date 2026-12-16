@@ -181,6 +181,12 @@ public partial class MainWindow : Window
         foreach (var control in new Control[] { quickDate, quickCategory, quickDescription, quickAmount, quickFee })
         {
             control.Margin = new Thickness(3);
+            control.PreviewKeyDown += (_, keyEvent) =>
+            {
+                if (keyEvent.Key != System.Windows.Input.Key.Enter) return;
+                keyEvent.Handled = true;
+                control.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next));
+            };
             quickFields.Children.Add(control);
         }
         quick.Children.Add(quickFields);
