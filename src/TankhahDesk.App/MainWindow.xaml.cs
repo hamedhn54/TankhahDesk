@@ -243,20 +243,71 @@ public partial class MainWindow : Window
     {
         using var db = AppDataService.CreateContext();
         var panel = new StackPanel();
-        var top = new DockPanel { LastChildFill = false }; top.Children.Add(Text("ورودی‌های وجه از شرکت", 15, true));
+        var top = new DockPanel { LastChildFill = false };
+        top.Children.Add(Text("ورودی‌های وجه از شرکت", 15, true));
         var add = Action("＋ ثبت واریزی", true); add.Click += (_, _) => ShowDepositForm(); DockPanel.SetDock(add, Dock.Left); top.Children.Add(add); panel.Children.Add(top);
-        var grid = new DataGrid { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, Height = 500, Margin = new Thickness(0, 16, 0, 0) };
-        grid.ItemsSource = db.CompanyDeposits.Where(x => !x.IsDeleted).OrderByDescending(x => x.TransactionDate).ToList().Select(x => new { تاریخ = Jalali(x.TransactionDate), مبلغ_ریال = x.AmountRial.ToString("N0"), شماره_پیگیری = x.TrackingCode, شرح = x.Description, شماره_تنخواه = x.PettyCashNumber }).ToList();
-        panel.Children.Add(grid); Navigate("واریزی‌های شرکت", "ثبت و پیگیری منابع تأمین تنخواه", PageCard(panel));
+        var grid = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, Height = 470, Margin = new Thickness(0, 16, 0, 12) };
+        grid.Columns.Add(new DataGridTextColumn { Header = "تاریخ", Binding = new System.Windows.Data.Binding("Date"), Width = 110 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "شماره تنخواه", Binding = new System.Windows.Data.Binding("Number"), Width = 110 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "مبلغ (ریال)", Binding = new System.Windows.Data.Binding("Amount"), Width = 150 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "شماره پیگیری", Binding = new System.Windows.Data.Binding("Tracking"), Width = 150 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "شرح", Binding = new System.Windows.Data.Binding("Description"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+        var rows = db.CompanyDeposits.Where(x => !x.IsDeleted).OrderByDescending(x => x.TransactionDate).ToList()
+            .Select(x => new { x.Id, Date = Jalali(x.TransactionDate), Number = x.PettyCashNumber, Amount = x.AmountRial.ToString("N0"), Tracking = x.TrackingCode, Description = x.Description }).ToList();
+        grid.ItemsSource = rows; panel.Children.Add(grid);
+        var commands = new WrapPanel();
+        var edit = Action("ویرایش واریزی"); edit.Click += (_, _) => { if (grid.SelectedItem is null) return; var id = (Guid)grid.SelectedItem.GetType().GetProperty("Id")!.GetValue(grid.SelectedItem)!; ShowDepositForm(id); };
+        var remove = Action("انتقال به بازیابی"); remove.Click += (_, _) =>
+        {
+            if (grid.SelectedItem is null) return;
+            if (MessageBox.Show("واریزی به بخش بازیابی منتقل شود؟ اثر آن از مانده بانکی حذف خواهد شد.", "تأیید حذف", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            var id = (Guid)grid.SelectedItem.GetType().GetProperty("Id")!.GetValue(grid.SelectedItem)!;
+            using var ctx = AppDataService.CreateContext(); var item = ctx.CompanyDeposits.Find(id); if (item is null) return;
+            item.IsDeleted = true; item.DeletedAtUtc = DateTime.UtcNow; ctx.SaveChanges(); ShowDeposits(); RefreshDashboard();
+        };
+        commands.Children.Add(edit); commands.Children.Add(remove); panel.Children.Add(commands);
+        Navigate("واریزی‌های شرکت", "ثبت، ویرایش و پیگیری منابع تأمین تنخواه", PageCard(panel));
     }
 
-    private void ShowDepositForm()
+    private void ShowDepositForm(Guid? editingId = null)
     {
-        var form = new StackPanel { MaxWidth = 700 }; form.Children.Add(Text("ثبت واریزی جدید", 19, true));
-        var date = Input("تاریخ شمسی", TodayJalali()); var amount = Input("مبلغ به ریال"); var tracking = Input("شماره پیگیری"); var description = Input("شرح واریزی"); var number = Input("شماره تنخواه مرتبط (اختیاری)", ActiveNumber);
-        AddField(form, "تاریخ واریز", date); AddField(form, "مبلغ (ریال)", amount); AddField(form, "شماره پیگیری", tracking); AddField(form, "شرح", description); AddField(form, "شماره تنخواه مرتبط", number);
-        var save = Action("ذخیره واریزی", true); save.Margin = new Thickness(0, 16, 0, 0);
-        save.Click += (_, _) => { try { var a = long.Parse(amount.Text.Replace(",", "").Replace("٬", "").Trim()); if (a <= 0) throw new ArgumentOutOfRangeException(nameof(amount), "مبلغ باید بیشتر از صفر باشد."); using var ctx = AppDataService.CreateContext(); ctx.CompanyDeposits.Add(new CompanyDeposit { TransactionDate = ParseJalali(date.Text), AmountRial = a, TrackingCode = tracking.Text.Trim(), Description = description.Text.Trim(), PettyCashNumber = number.Text.Trim() }); ctx.SaveChanges(); RefreshDashboard(); ShowDeposits(); } catch (Exception ex) { MessageBox.Show(ex.Message, "بررسی اطلاعات", MessageBoxButton.OK, MessageBoxImage.Warning); } };
+        var form = new StackPanel { MaxWidth = 700 };
+        using var db = AppDataService.CreateContext();
+        var editing = editingId is null ? null : db.CompanyDeposits.FirstOrDefault(x => x.Id == editingId.Value);
+        form.Children.Add(Text(editing is null ? "ثبت واریزی جدید" : "ویرایش واریزی", 19, true));
+        var date = Input("تاریخ شمسی", editing is null ? TodayJalali() : Jalali(editing.TransactionDate));
+        var amount = Input("مبلغ به ریال", editing?.AmountRial.ToString());
+        var tracking = Input("شماره پیگیری", editing?.TrackingCode);
+        var description = Input("شرح واریزی", editing?.Description);
+        var number = Input("شماره تنخواه مرتبط (اختیاری)", editing?.PettyCashNumber ?? ActiveNumber);
+        AddField(form, "تاریخ واریز", date); AddField(form, "مبلغ (ریال)", amount);
+        AddField(form, "شماره پیگیری", tracking); AddField(form, "شرح", description); AddField(form, "شماره تنخواه مرتبط", number);
+        var receipt = editing?.ReceiptPath;
+        var receiptLabel = Text(receipt is null ? "رسید پیوست نشده است" : "رسید ثبت شده است", 11);
+        var attach = Action("انتخاب تصویر رسید");
+        attach.Click += (_, _) =>
+        {
+            var dialog = new OpenFileDialog { Filter = "تصویر یا PDF (*.jpg;*.jpeg;*.png;*.pdf)|*.jpg;*.jpeg;*.png;*.pdf" };
+            if (dialog.ShowDialog() == true) { receipt = dialog.FileName; receiptLabel.Text = "رسید جدید انتخاب شد"; }
+        };
+        form.Children.Add(attach); form.Children.Add(receiptLabel);
+        var save = Action(editing is null ? "ذخیره واریزی" : "ذخیره تغییرات", true); save.Margin = new Thickness(0, 16, 0, 0);
+        save.Click += (_, _) =>
+        {
+            try
+            {
+                var a = long.Parse(amount.Text.Replace(",", "").Replace("٬", "").Trim());
+                if (a <= 0) throw new ArgumentOutOfRangeException(nameof(amount), "مبلغ باید بیشتر از صفر باشد.");
+                using var ctx = AppDataService.CreateContext();
+                var item = editingId is null ? new CompanyDeposit() : ctx.CompanyDeposits.First(x => x.Id == editingId.Value);
+                item.TransactionDate = ParseJalali(date.Text); item.AmountRial = a; item.TrackingCode = tracking.Text.Trim();
+                item.Description = description.Text.Trim(); item.PettyCashNumber = number.Text.Trim();
+                if (!string.IsNullOrWhiteSpace(receipt) && receipt != editing?.ReceiptPath) item.ReceiptPath = AppDataService.StoreAttachment(receipt);
+                if (editingId is null) ctx.CompanyDeposits.Add(item);
+                ctx.SaveChanges(); RefreshDashboard(); ShowDeposits();
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "بررسی اطلاعات", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        };
         form.Children.Add(save); Navigate("ثبت واریزی", "ثبت دریافت وجه در دفتر بانکی", PageCard(form));
     }
 
