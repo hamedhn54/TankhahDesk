@@ -246,28 +246,37 @@ public partial class MainWindow : Window
             Height = 38, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(3),
             VerticalContentAlignment = VerticalAlignment.Center
         };
+        var updatingDescriptionSuggestions = false;
         quickDescription.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) =>
         {
-            var typed = quickDescription.Text.Trim();
-            var matches = string.IsNullOrWhiteSpace(typed)
-                ? priorDescriptions.Take(6).ToList()
-                : priorDescriptions
-                    .Select((description, index) => new
-                    {
-                        Description = description,
-                        Index = index,
-                        Rank = description.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase) ? 0
-                            : description.Contains(typed, StringComparison.CurrentCultureIgnoreCase) ? 1 : 2
-                    })
-                    .Where(x => x.Rank < 2)
-                    .OrderBy(x => x.Rank).ThenBy(x => x.Index)
-                    .Take(6).Select(x => x.Description).ToList();
+            if (updatingDescriptionSuggestions) return;
+            updatingDescriptionSuggestions = true;
+            try
+            {
+                var currentText = quickDescription.Text;
+                var typed = currentText.Trim();
+                var matches = string.IsNullOrWhiteSpace(typed)
+                    ? priorDescriptions.Take(6).ToList()
+                    : priorDescriptions
+                        .Select((description, index) => new
+                        {
+                            Description = description,
+                            Index = index,
+                            Rank = description.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase) ? 0
+                                : description.Contains(typed, StringComparison.CurrentCultureIgnoreCase) ? 1 : 2
+                        })
+                        .Where(x => x.Rank < 2)
+                        .OrderBy(x => x.Rank).ThenBy(x => x.Index)
+                        .Take(6).Select(x => x.Description).ToList();
 
-            var currentText = quickDescription.Text;
-            quickDescription.ItemsSource = matches;
-            quickDescription.Text = currentText;
-            quickDescription.CaretIndex = currentText.Length;
-            quickDescription.IsDropDownOpen = matches.Count > 0;
+                quickDescription.ItemsSource = matches;
+                quickDescription.Text = currentText;
+                quickDescription.IsDropDownOpen = matches.Count > 0;
+            }
+            finally
+            {
+                updatingDescriptionSuggestions = false;
+            }
         }));
         var quickAmount = MoneyInput("مبلغ هزینه به ریال");
         var quickFee = MoneyInput("کارمزد بانکی به ریال");
