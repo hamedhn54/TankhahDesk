@@ -4,6 +4,7 @@ public sealed class Expense
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string PettyCashNumber { get; set; } = string.Empty;
+    public int SortOrder { get; set; }
     public DateTime TransactionDate { get; set; }
     public string? CategoryName { get; set; }
     public string Description { get; set; } = string.Empty;
