@@ -52,8 +52,54 @@ public partial class MainWindow : Window
     private static string Money(long value) => $"{value:N0} ریال";
     private static TextBlock Text(string value, double size = 12, bool bold = false) =>
         new() { Text = value, FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Foreground = new SolidColorBrush(Color.FromRgb(37, 53, 75)), Margin = new Thickness(0, 5, 0, 5) };
-    private static TextBox Input(string hint, string? value = null) =>
-        new() { Text = value ?? "", ToolTip = hint, Height = 38, Padding = new Thickness(10, 7, 10, 7), FontSize = 12, BorderBrush = new SolidColorBrush(Color.FromRgb(220, 227, 236)), BorderThickness = new Thickness(1), Background = Brushes.White };
+    private static TextBox Input(string hint, string? value = null)
+    {
+        var hasValue = !string.IsNullOrWhiteSpace(value);
+        var box = new TextBox
+        {
+            Text = hasValue ? value! : hint, Tag = hint, ToolTip = hint,
+            Foreground = hasValue ? new SolidColorBrush(Color.FromRgb(37, 53, 75)) : new SolidColorBrush(Color.FromRgb(145, 155, 170)),
+            Height = 38, Padding = new Thickness(10, 7, 10, 7), FontSize = 12,
+            BorderBrush = new SolidColorBrush(Color.FromRgb(220, 227, 236)), BorderThickness = new Thickness(1), Background = Brushes.White
+        };
+        box.GotFocus += (_, _) =>
+        {
+            if (box.Text == (string)box.Tag) { box.Text = ""; box.Foreground = new SolidColorBrush(Color.FromRgb(37, 53, 75)); }
+        };
+        box.LostFocus += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(box.Text)) { box.Text = (string)box.Tag; box.Foreground = new SolidColorBrush(Color.FromRgb(145, 155, 170)); }
+        };
+        return box;
+    }
+
+    private static string InputValue(TextBox box) =>
+        box.Text == (string?)box.Tag ? "" : box.Text.Trim();
+
+    private static TextBox MoneyInput(string hint, string? value = null)
+    {
+        var box = Input(hint, string.IsNullOrWhiteSpace(value) ? null : FormatDigits(value));
+        box.TextChanged += (_, _) =>
+        {
+            if (!box.IsKeyboardFocusWithin) return;
+            var digits = new string(box.Text.Where(char.IsDigit).ToArray());
+            if (digits.Length == 0) return;
+            if (!long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var number)) return;
+            var formatted = number.ToString("N0", CultureInfo.InvariantCulture);
+            if (box.Text == formatted) return;
+            var caretFromEnd = box.Text.Length - box.CaretIndex;
+            box.Text = formatted;
+            box.CaretIndex = Math.Max(0, box.Text.Length - caretFromEnd);
+        };
+        return box;
+    }
+
+    private static string FormatDigits(string value)
+    {
+        var digits = new string(value.Where(char.IsDigit).ToArray());
+        return long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+            ? number.ToString("N0", CultureInfo.InvariantCulture) : value;
+    }
     private static Button Action(string caption, bool primary = false) =>
         new() { Content = caption, Padding = new Thickness(16, 9, 16, 9), Margin = new Thickness(4), MinWidth = 100, Cursor = System.Windows.Input.Cursors.Hand,
             Background = primary ? new SolidColorBrush(Color.FromRgb(57, 120, 212)) : new SolidColorBrush(Color.FromRgb(241, 244, 248)),
@@ -176,8 +222,8 @@ public partial class MainWindow : Window
         var quickDate = Input("تاریخ شمسی", TodayJalali());
         var quickCategory = new ComboBox { ItemsSource = categoryNames, SelectedIndex = 0, Height = 38, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(3) };
         var quickDescription = Input("شرح کوتاه هزینه");
-        var quickAmount = Input("مبلغ (ریال)");
-        var quickFee = Input("کارمزد (ریال)", "0");
+        var quickAmount = MoneyInput("مبلغ هزینه به ریال");
+        var quickFee = MoneyInput("کارمزد بانکی به ریال", "0");
         foreach (var control in new Control[] { quickDate, quickCategory, quickDescription, quickAmount, quickFee })
         {
             control.Margin = new Thickness(3);
@@ -287,17 +333,17 @@ public partial class MainWindow : Window
             try
             {
                 if (active is null) throw new InvalidOperationException("ابتدا یک شماره تنخواه فعال ایجاد کنید.");
-                var amountValue = ParseRial(quickAmount.Text);
-                var feeValue = string.IsNullOrWhiteSpace(quickFee.Text) ? 0 : ParseRial(quickFee.Text);
-                if (amountValue <= 0 || feeValue < 0 || string.IsNullOrWhiteSpace(quickDescription.Text))
+                var amountValue = ParseRial(InputValue(quickAmount));
+                var feeValue = string.IsNullOrWhiteSpace(InputValue(quickFee)) ? 0 : ParseRial(InputValue(quickFee));
+                if (amountValue <= 0 || feeValue < 0 || string.IsNullOrWhiteSpace(InputValue(quickDescription)))
                     throw new InvalidOperationException("شرح الزامی است؛ مبلغ باید مثبت و کارمزد نمی‌تواند منفی باشد.");
                 using var ctx = AppDataService.CreateContext();
                 ctx.Expenses.Add(new Expense
                 {
                     PettyCashNumber = active.Number,
-                    TransactionDate = ParseJalali(quickDate.Text),
+                    TransactionDate = ParseJalali(InputValue(quickDate)),
                     CategoryName = quickCategory.Text,
-                    Description = quickDescription.Text.Trim(),
+                    Description = InputValue(quickDescription).Trim(),
                     AmountRial = amountValue,
                     BankFeeRial = feeValue
                 });
@@ -344,8 +390,8 @@ public partial class MainWindow : Window
         var date = Input("تاریخ شمسی", editing is null ? TodayJalali() : Jalali(editing.TransactionDate));
         var category = new ComboBox { ItemsSource = categoryNames, SelectedItem = editing?.CategoryName ?? "بدون دسته", Height = 38, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(4) };
         var description = Input("شرح رسمی پرداخت", editing?.Description);
-        var amount = Input("مبلغ به ریال", editing?.AmountRial.ToString());
-        var fee = Input("کارمزد بانکی به ریال", (editing?.BankFeeRial ?? 0).ToString());
+        var amount = MoneyInput("مبلغ هزینه به ریال", editing?.AmountRial.ToString());
+        var fee = MoneyInput("کارمزد بانکی به ریال", (editing?.BankFeeRial ?? 0).ToString());
         var tracking = Input("کد رهگیری بانکی", editing?.BankTrackingCode);
         var statementNote = Input("توضیحات صورت‌حساب", editing?.StatementNote);
         var people = Input("اشخاص مرتبط — خصوصی", editing?.RelatedPeople);
@@ -392,19 +438,19 @@ public partial class MainWindow : Window
             try
             {
                 if (number is null) throw new InvalidOperationException("ابتدا شماره تنخواه فعال بسازید.");
-                var amountValue = ParseRial(amount.Text);
-                var feeValue = string.IsNullOrWhiteSpace(fee.Text) ? 0 : ParseRial(fee.Text);
-                if (amountValue <= 0 || feeValue < 0 || string.IsNullOrWhiteSpace(description.Text))
+                var amountValue = ParseRial(InputValue(amount));
+                var feeValue = string.IsNullOrWhiteSpace(InputValue(fee)) ? 0 : ParseRial(InputValue(fee));
+                if (amountValue <= 0 || feeValue < 0 || string.IsNullOrWhiteSpace(InputValue(description)))
                     throw new InvalidOperationException("شرح الزامی است؛ مبلغ باید مثبت و کارمزد نمی‌تواند منفی باشد.");
                 foreach (var file in newFiles) attachments.Add(AppDataService.StoreAttachment(file));
                 using var ctx = AppDataService.CreateContext();
                 var item = editingId is null ? new Expense() : ctx.Expenses.First(x => x.Id == editingId.Value);
-                item.PettyCashNumber = number; item.TransactionDate = ParseJalali(date.Text);
-                item.CategoryName = category.Text; item.Description = description.Text.Trim();
+                item.PettyCashNumber = number; item.TransactionDate = ParseJalali(InputValue(date));
+                item.CategoryName = category.Text; item.Description = InputValue(description).Trim();
                 item.AmountRial = amountValue; item.BankFeeRial = feeValue;
-                item.BankTrackingCode = tracking.Text.Trim(); item.StatementNote = statementNote.Text.Trim();
-                item.RelatedPeople = people.Text.Trim(); item.PrivateNote = note.Text.Trim();
-                item.SearchKeywords = keywords.Text.Trim(); item.AttachmentPathsJson = JsonSerializer.Serialize(attachments);
+                item.BankTrackingCode = InputValue(tracking).Trim(); item.StatementNote = InputValue(statementNote).Trim();
+                item.RelatedPeople = InputValue(people).Trim(); item.PrivateNote = InputValue(note).Trim();
+                item.SearchKeywords = InputValue(keywords).Trim(); item.AttachmentPathsJson = JsonSerializer.Serialize(attachments);
                 if (editingId is null) ctx.Expenses.Add(item);
                 ctx.SaveChanges();
                 foreach (var removed in removedFiles) if (File.Exists(removed)) File.Delete(removed);
@@ -471,7 +517,7 @@ public partial class MainWindow : Window
         var editing = editingId is null ? null : db.CompanyDeposits.FirstOrDefault(x => x.Id == editingId.Value);
         form.Children.Add(Text(editing is null ? "ثبت واریزی جدید" : "ویرایش واریزی", 19, true));
         var date = Input("تاریخ شمسی", editing is null ? TodayJalali() : Jalali(editing.TransactionDate));
-        var amount = Input("مبلغ به ریال", editing?.AmountRial.ToString());
+        var amount = MoneyInput("مبلغ واریزی به ریال", editing?.AmountRial.ToString());
         var tracking = Input("شماره پیگیری", editing?.TrackingCode);
         var description = Input("شرح واریزی", editing?.Description);
         var number = Input("شماره تنخواه مرتبط (اختیاری)", editing?.PettyCashNumber ?? ActiveNumber);
@@ -494,12 +540,12 @@ public partial class MainWindow : Window
         {
             try
             {
-                var a = long.Parse(amount.Text.Replace(",", "").Replace("٬", "").Trim());
+                var a = long.Parse(InputValue(amount).Replace(",", "").Replace("٬", "").Trim());
                 if (a <= 0) throw new ArgumentOutOfRangeException(nameof(amount), "مبلغ باید بیشتر از صفر باشد.");
                 using var ctx = AppDataService.CreateContext();
                 var item = editingId is null ? new CompanyDeposit() : ctx.CompanyDeposits.First(x => x.Id == editingId.Value);
-                item.TransactionDate = ParseJalali(date.Text); item.AmountRial = a; item.TrackingCode = tracking.Text.Trim();
-                item.Description = description.Text.Trim(); item.PettyCashNumber = number.Text.Trim();
+                item.TransactionDate = ParseJalali(InputValue(date)); item.AmountRial = a; item.TrackingCode = InputValue(tracking).Trim();
+                item.Description = InputValue(description).Trim(); item.PettyCashNumber = InputValue(number).Trim();
                 if (string.IsNullOrWhiteSpace(receipt)) item.ReceiptPath = null;
                 else if (receipt != editing?.ReceiptPath) item.ReceiptPath = AppDataService.StoreAttachment(receipt);
                 if (editingId is null) ctx.CompanyDeposits.Add(item);
@@ -533,7 +579,7 @@ public partial class MainWindow : Window
             if (grid.SelectedItem is null) { MessageBox.Show("ابتدا یک شماره تنخواه را انتخاب کنید."); return; }
             var numberValue = (string)grid.SelectedItem.GetType().GetProperty("شماره")!.GetValue(grid.SelectedItem)!;
             using var ctx = AppDataService.CreateContext(); var item = ctx.PettyCashFunds.First(x => x.Number == numberValue);
-            item.SettlementStatus = statuses.Text; item.FinanceFeedback = feedback.Text.Trim(); ctx.SaveChanges(); ShowPettyCash(); RefreshDashboard();
+            item.SettlementStatus = statuses.Text; item.FinanceFeedback = InputValue(feedback).Trim(); ctx.SaveChanges(); ShowPettyCash(); RefreshDashboard();
         };
         statusPanel.Children.Add(updateStatus); panel.Children.Add(statusPanel);
 
@@ -602,14 +648,14 @@ public partial class MainWindow : Window
         {
             try
             {
-                if (!int.TryParse(number.Text.Trim(), out var parsedNumber) || parsedNumber <= 0)
+                if (!int.TryParse(InputValue(number).Trim(), out var parsedNumber) || parsedNumber <= 0)
                     throw new InvalidOperationException("شماره تنخواه باید یک عدد صحیح مثبت باشد.");
                 using var ctx = AppDataService.CreateContext();
-                if (ctx.PettyCashFunds.Any(x => x.Number == number.Text.Trim())) throw new InvalidOperationException("این شماره قبلاً ثبت شده است.");
+                if (ctx.PettyCashFunds.Any(x => x.Number == InputValue(number).Trim())) throw new InvalidOperationException("این شماره قبلاً ثبت شده است.");
                 var previous = ctx.PettyCashFunds.FirstOrDefault(x => x.IsActive);
                 long carry = previous is null ? 0 : CalculatePettyCashBalance(ctx, previous);
                 if (previous is not null) previous.IsActive = false;
-                ctx.PettyCashFunds.Add(new PettyCash { Number = number.Text.Trim(), StartDate = ParseJalali(date.Text), Description = desc.Text.Trim(), CarriedForwardRial = carry, IsActive = true });
+                ctx.PettyCashFunds.Add(new PettyCash { Number = InputValue(number).Trim(), StartDate = ParseJalali(InputValue(date)), Description = InputValue(desc).Trim(), CarriedForwardRial = carry, IsActive = true });
                 ctx.SaveChanges(); RefreshDashboard(); ShowPettyCash();
             }
             catch (Exception ex) { MessageBox.Show(ex.Message, "بررسی اطلاعات", MessageBoxButton.OK, MessageBoxImage.Warning); }
@@ -635,7 +681,7 @@ public partial class MainWindow : Window
         DataTable? current = null;
         void LoadReport()
         {
-            try { current = BuildReport(reportType.Text, ParseJalali(from.Text), ParseJalali(to.Text)); grid.ItemsSource = current.DefaultView; }
+            try { current = BuildReport(reportType.Text, ParseJalali(InputValue(from)), ParseJalali(InputValue(to))); grid.ItemsSource = current.DefaultView; }
             catch (Exception ex) { MessageBox.Show(ex.Message, "فیلتر گزارش", MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
         refresh.Click += (_, _) => LoadReport();
@@ -767,14 +813,14 @@ public partial class MainWindow : Window
         panel.Children.Add(Text("تنظیمات و نگهداری داده‌ها", 18, true));
         panel.Children.Add(Text($"مسیر پایگاه داده محلی: {AppDataService.DatabasePath}", 12));
         panel.Children.Add(Text("داده‌ها فقط روی همین دستگاه ذخیره می‌شوند. پشتیبان شامل پایگاه داده و پیوست‌ها خواهد بود.", 12));
-        var openingBalance = Input("مانده افتتاحیه حساب بانکی به ریال", AppDataService.GetOpeningBankBalanceRial().ToString("N0"));
+        var openingBalance = MoneyInput("مانده افتتاحیه حساب بانکی به ریال", AppDataService.GetOpeningBankBalanceRial().ToString("N0"));
         AddField(panel, "مانده افتتاحیه حساب بانکی (ریال)", openingBalance);
         var saveOpeningBalance = Action("ذخیره مانده افتتاحیه");
         saveOpeningBalance.Click += (_, _) =>
         {
             try
             {
-                var raw = openingBalance.Text.Replace(",", "").Replace("٬", "").Trim();
+                var raw = InputValue(openingBalance).Replace(",", "").Replace("٬", "").Trim();
                 if (!long.TryParse(raw, out var value) || value < 0)
                     throw new InvalidOperationException("مانده افتتاحیه باید عدد صحیح و غیرمنفی به ریال باشد.");
                 AppDataService.SetOpeningBankBalanceRial(value);
@@ -847,19 +893,19 @@ public partial class MainWindow : Window
         var add = Action("افزودن دسته", true);
         add.Click += (_, _) =>
         {
-            if (string.IsNullOrWhiteSpace(name.Text)) return;
+            if (string.IsNullOrWhiteSpace(InputValue(name))) return;
             using var ctx = AppDataService.CreateContext();
-            var normalized = name.Text.Trim();
+            var normalized = InputValue(name).Trim();
             if (ctx.ExpenseCategories.Any(x => x.Name == normalized)) { MessageBox.Show("این دسته‌بندی قبلاً ثبت شده است."); return; }
             ctx.ExpenseCategories.Add(new ExpenseCategory { Name = normalized }); ctx.SaveChanges(); ShowCategories();
         };
         var rename = Action("تغییر نام دسته انتخاب‌شده");
         rename.Click += (_, _) =>
         {
-            if (grid.SelectedItem is null || string.IsNullOrWhiteSpace(name.Text)) return;
+            if (grid.SelectedItem is null || string.IsNullOrWhiteSpace(InputValue(name))) return;
             var id = (Guid)grid.SelectedItem.GetType().GetProperty("Id")!.GetValue(grid.SelectedItem)!;
             using var ctx = AppDataService.CreateContext(); var category = ctx.ExpenseCategories.Find(id); if (category is null) return;
-            var next = name.Text.Trim();
+            var next = InputValue(name).Trim();
             if (ctx.ExpenseCategories.Any(x => x.Name == next && x.Id != id)) { MessageBox.Show("نام انتخابی تکراری است."); return; }
             var previous = category.Name; category.Name = next;
             foreach (var expense in ctx.Expenses.Where(x => x.CategoryName == previous)) expense.CategoryName = next;
