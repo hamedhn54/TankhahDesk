@@ -231,16 +231,28 @@ public partial class MainWindow : Window
             ? new List<string>()
             : JsonSerializer.Deserialize<List<string>>(editing.AttachmentPathsJson) ?? new List<string>();
         var newFiles = new List<string>();
+        var removedFiles = new List<string>();
         var attachmentLabel = Text($"پیوست‌های موجود: {attachments.Count}", 11);
+        var attachmentList = new ListBox { Height = 96, Margin = new Thickness(0, 6, 0, 8), ItemsSource = attachments.ToList() };
         var choose = Action("افزودن پیوست JPG / PNG / PDF");
         choose.Click += (_, _) =>
         {
             var dialog = new OpenFileDialog { Filter = "فایل‌های مجاز (*.jpg;*.jpeg;*.png;*.pdf)|*.jpg;*.jpeg;*.png;*.pdf", Multiselect = true };
             if (dialog.ShowDialog() != true) return;
-            newFiles.AddRange(dialog.FileNames);
+            newFiles.AddRange(dialog.FileNames.Where(x => !attachments.Contains(x) && !newFiles.Contains(x)));
+            attachmentList.ItemsSource = attachments.Concat(newFiles).ToList();
             attachmentLabel.Text = $"پیوست‌های موجود: {attachments.Count + newFiles.Count}";
         };
-        form.Children.Add(choose); form.Children.Add(attachmentLabel);
+        var removeAttachment = Action("حذف پیوست انتخاب‌شده");
+        removeAttachment.Click += (_, _) =>
+        {
+            if (attachmentList.SelectedItem is not string selected) return;
+            if (newFiles.Remove(selected)) { }
+            else if (attachments.Remove(selected)) removedFiles.Add(selected);
+            attachmentList.ItemsSource = attachments.Concat(newFiles).ToList();
+            attachmentLabel.Text = $"پیوست‌های موجود: {attachments.Count + newFiles.Count}";
+        };
+        form.Children.Add(choose); form.Children.Add(removeAttachment); form.Children.Add(attachmentLabel); form.Children.Add(attachmentList);
 
         var save = Action(editing is null ? "ثبت و ذخیره هزینه" : "ذخیره تغییرات", true);
         save.Margin = new Thickness(0, 18, 0, 0);
@@ -269,7 +281,10 @@ public partial class MainWindow : Window
                 item.SearchKeywords = keywords.Text.Trim();
                 item.AttachmentPathsJson = JsonSerializer.Serialize(attachments);
                 if (editingId is null) ctx.Expenses.Add(item);
-                ctx.SaveChanges(); RefreshDashboard(); ShowExpenses();
+                ctx.SaveChanges();
+                foreach (var removed in removedFiles)
+                    if (File.Exists(removed)) File.Delete(removed);
+                RefreshDashboard(); ShowExpenses();
             }
             catch (Exception ex) { MessageBox.Show(ex.Message, "بررسی اطلاعات", MessageBoxButton.OK, MessageBoxImage.Warning); }
         };
