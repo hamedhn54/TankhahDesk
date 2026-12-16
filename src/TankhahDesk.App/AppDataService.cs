@@ -57,6 +57,15 @@ internal static class AppDataService
             db.ExpenseCategories.AddRange(defaults.Select(name => new ExpenseCategory { Name = name, IsSystemDefault = true }));
             db.SaveChanges();
         }
+        // Preserve the existing visible order for legacy records, then append newly entered expenses.
+        var legacyExpenses = db.Expenses.Where(x => x.SortOrder == 0).OrderByDescending(x => x.TransactionDate).ThenBy(x => x.Id).ToList();
+        if (legacyExpenses.Count > 0)
+        {
+            var nextOrder = db.Expenses.Where(x => x.SortOrder > 0).Select(x => (int?)x.SortOrder).Max() ?? 0;
+            foreach (var expense in legacyExpenses) expense.SortOrder = ++nextOrder;
+            db.SaveChanges();
+        }
+
         var cutoff = DateTime.UtcNow.AddDays(-60);
         db.Expenses.RemoveRange(db.Expenses.Where(x => x.IsDeleted && x.DeletedAtUtc < cutoff));
         db.CompanyDeposits.RemoveRange(db.CompanyDeposits.Where(x => x.IsDeleted && x.DeletedAtUtc < cutoff));
@@ -90,6 +99,17 @@ internal static class AppDataService
             _ => throw new InvalidOperationException("Unsupported schema upgrade.")
         };
         db.Database.ExecuteSqlRaw(sql);
+    }
+
+    public static void LogException(string operation, Exception exception)
+    {
+        try
+        {
+            Directory.CreateDirectory(RootPath);
+            File.AppendAllText(Path.Combine(RootPath, "application-errors.log"),
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {operation}{Environment.NewLine}{exception}{Environment.NewLine}{new string('-', 72)}{Environment.NewLine}");
+        }
+        catch { }
     }
 
     public static string StoreAttachment(string sourcePath)
