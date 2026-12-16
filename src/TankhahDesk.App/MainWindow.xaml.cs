@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private readonly PersianCalendar _calendar = new();
     private readonly string[] _categories = ["حمل و نقل", "ایاب و ذهاب", "پذیرایی", "ملزومات اداری", "استخدام و منابع انسانی", "کارمزد بانکی", "سایر هزینه‌ها"];
     private string? ActiveNumber;
+    private string? _expenseEntryDate;
 
     public MainWindow()
     {
@@ -219,7 +220,8 @@ public partial class MainWindow : Window
         var quick = new StackPanel();
         quick.Children.Add(Text(active is null ? "برای ثبت هزینه ابتدا یک دوره تنخواه فعال ایجاد کنید." : $"ثبت فوری در تنخواه شماره {active.Number}", 12, true));
         var quickFields = new System.Windows.Controls.Primitives.UniformGrid { Columns = 5, Margin = new Thickness(0, 7, 0, 8) };
-        var quickDate = Input("تاریخ شمسی", TodayJalali());
+        _expenseEntryDate ??= TodayJalali();
+        var quickDate = Input("تاریخ شمسی", _expenseEntryDate);
         var quickCategory = new ComboBox { ItemsSource = categoryNames, SelectedIndex = 0, Height = 38, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(3) };
         var quickDescription = Input("شرح کوتاه هزینه");
         var quickAmount = MoneyInput("مبلغ هزینه به ریال");
@@ -250,21 +252,41 @@ public partial class MainWindow : Window
         {
             AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false,
             MinHeight = 260, MaxHeight = 430, Height = 360,
+            RowHeight = 27, FontSize = 11,
+            RowStyle = new Style(typeof(DataGridRow))
+            {
+                Setters =
+                {
+                    new Setter(Control.ForegroundProperty, new SolidColorBrush(Color.FromRgb(38, 52, 72))),
+                    new Setter(Control.BackgroundProperty, Brushes.White),
+                    new Setter(Control.BorderBrushProperty, new SolidColorBrush(Color.FromRgb(235, 239, 245))),
+                    new Setter(Control.BorderThicknessProperty, new Thickness(0, 0, 0, 1))
+                },
+                Triggers =
+                {
+                    new Trigger { Property = DataGridRow.IsSelectedProperty, Value = true, Setters =
+                    {
+                        new Setter(Control.BackgroundProperty, new SolidColorBrush(Color.FromRgb(218, 234, 252))),
+                        new Setter(Control.ForegroundProperty, new SolidColorBrush(Color.FromRgb(25, 45, 70)))
+                    }}
+                }
+            },
             HeadersVisibility = DataGridHeadersVisibility.Column,
             SelectionMode = DataGridSelectionMode.Single,
             RowDetailsVisibilityMode = DataGridRowDetailsVisibilityMode.Collapsed,
             Margin = new Thickness(0, 0, 0, 8)
         };
+        grid.Columns.Add(new DataGridTextColumn { Header = "ردیف", Binding = new System.Windows.Data.Binding("RowNumber"), Width = 48 });
         grid.Columns.Add(new DataGridTextColumn { Header = "تاریخ", Binding = new System.Windows.Data.Binding("Date"), Width = 105 });
         grid.Columns.Add(new DataGridTextColumn { Header = "شماره", Binding = new System.Windows.Data.Binding("Number"), Width = 70 });
         grid.Columns.Add(new DataGridTextColumn { Header = "دسته", Binding = new System.Windows.Data.Binding("Category"), Width = 125 });
         grid.Columns.Add(new DataGridTextColumn { Header = "شرح هزینه", Binding = new System.Windows.Data.Binding("Description"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         grid.Columns.Add(new DataGridTextColumn { Header = "مبلغ (ریال)", Binding = new System.Windows.Data.Binding("Amount"), Width = 135 });
         grid.Columns.Add(new DataGridTextColumn { Header = "کارمزد", Binding = new System.Windows.Data.Binding("Fee"), Width = 105 });
-        var rows = db.Expenses.Where(x => !x.IsDeleted).OrderByDescending(x => x.TransactionDate).ToList()
-            .Select(x => new
+        var rows = db.Expenses.Where(x => !x.IsDeleted).OrderBy(x => x.SortOrder == 0 ? int.MaxValue : x.SortOrder).ThenByDescending(x => x.TransactionDate).ToList()
+            .Select((x, index) => new
             {
-                x.Id, Date = Jalali(x.TransactionDate), Number = x.PettyCashNumber, Category = x.CategoryName,
+                RowNumber = index + 1, x.Id, Date = Jalali(x.TransactionDate), Number = x.PettyCashNumber, Category = x.CategoryName,
                 Description = x.Description, Amount = x.AmountRial.ToString("N0"), Fee = x.BankFeeRial.ToString("N0"),
                 Search = $"{x.RelatedPeople} {x.PrivateNote} {x.SearchKeywords} {x.BankTrackingCode} {x.StatementNote} {x.AmountRial} {x.BankFeeRial}",
                 People = x.RelatedPeople, PrivateNote = x.PrivateNote, Keywords = x.SearchKeywords,
@@ -322,6 +344,7 @@ public partial class MainWindow : Window
                 using var ctx = AppDataService.CreateContext();
                 var item = ctx.Expenses.Find(id); if (item is null) return;
                 item.IsDeleted = true; item.DeletedAtUtc = DateTime.UtcNow; ctx.SaveChanges();
+                _expenseEntryDate = InputValue(quickDate);
                 RefreshDashboard(); ShowExpenses();
             };
             actions.Children.Add(edit); actions.Children.Add(open); actions.Children.Add(remove);
