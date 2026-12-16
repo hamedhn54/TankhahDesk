@@ -175,7 +175,9 @@ public partial class MainWindow : Window
         form.Children.Add(Text(editing is null ? "ثبت هزینه جدید" : "ویرایش هزینه", 19, true));
         form.Children.Add(Text(number is null ? "ابتدا یک شماره تنخواه فعال ایجاد کنید." : $"شماره تنخواه: {number}", 12));
         var date = Input("تاریخ شمسی", editing is null ? TodayJalali() : Jalali(editing.TransactionDate));
-        var category = new ComboBox { ItemsSource = _categories, SelectedItem = editing?.CategoryName ?? _categories[0], Height = 38, FontSize = 12, Padding = new Thickness(8) };
+        var categoryNames = db.ExpenseCategories.Where(x => x.IsActive).OrderBy(x => x.Name).Select(x => x.Name).ToList();
+        categoryNames.Insert(0, "بدون دسته");
+        var category = new ComboBox { ItemsSource = categoryNames, SelectedItem = editing?.CategoryName ?? "بدون دسته", Height = 38, FontSize = 12, Padding = new Thickness(8) };
         var description = Input("شرح رسمی پرداخت", editing?.Description);
         var amount = Input("مبلغ به ریال", editing?.AmountRial.ToString());
         var fee = Input("کارمزد بانکی به ریال", (editing?.BankFeeRial ?? 0).ToString());
