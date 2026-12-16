@@ -153,6 +153,11 @@
                                 <StackPanel>
                                     <DockPanel><TextBlock Text="آخرین گردش‌ها" Style="{StaticResource SectionTitle}"/><Button DockPanel.Dock="Left" Style="{StaticResource QuietButton}" Click="Expenses_Click">مشاهده همه</Button></DockPanel>
                                     <TextBlock x:Name="RecentTransactionsPlaceholder" Text="پس از ثبت اولین تراکنش، گردش‌های اخیر در این بخش نمایش داده می‌شوند." Foreground="#8997A9" FontSize="12" Margin="0,28" TextWrapping="Wrap"/>
+                                    <Border Height="1" Background="#EDF1F6" Margin="0,12,0,16"/>
+                                    <TextBlock Text="ترکیب هزینه‌ها بر اساس دسته" Style="{StaticResource SectionTitle}" Margin="0,0,0,12"/>
+                                    <StackPanel x:Name="CategoryChartHost">
+                                        <TextBlock Text="پس از ثبت هزینه‌ها، تحلیل دسته‌بندی در این بخش نمایش داده می‌شود." Foreground="#8997A9" FontSize="11"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                             <StackPanel Grid.Column="1">
