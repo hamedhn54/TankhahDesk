@@ -1,21 +1,21 @@
 # TankhahDesk — Architecture Baseline
 
 ## Product scope
-TankhahDesk is a single-user Windows desktop application for managing one petty-cash custodian's bank account, company deposits, petty-cash funds, expenses, administrative statements, reports, and attachments. It is not a replacement for the company's accounting system.
+TankhahDesk is a single-user, offline Windows desktop application for managing one petty-cash custodian's bank account, company deposits, petty-cash funds, expenses, administrative statements, reports, and attachments. It is not a replacement for the company's accounting system.
 
 ## Approved technology
-- Language: C# 15
-- Runtime and SDK: .NET 11
-- Desktop UI: WinUI 3 on Windows App SDK
+- Language: C#
+- Runtime and SDK: .NET 10
+- Desktop UI: WPF (Windows Presentation Foundation)
 - Local database: SQLite
-- Data access: Entity Framework Core 11 with the Microsoft SQLite provider
-- Primary platform: Windows 10/11 (minimum OS version will be finalized against the selected Windows App SDK and tested deployment mode)
+- Data access: Entity Framework Core 10 with the Microsoft SQLite provider
+- UI language: Persian, right-to-left
+- Deployment baseline: framework-dependent Windows x64; .NET 10 Desktop Runtime is a prerequisite.
+- Use stable package releases only. Do not introduce preview or experimental packages without explicit review.
 
-Use stable releases for production dependencies. Do not introduce preview or experimental packages without explicit review.
-
-## Proposed solution boundaries
-- `TankhahDesk.App`: WinUI 3 presentation layer; Persian RTL UI, navigation, dialogs, and user interaction.
-- `TankhahDesk.Core`: domain entities, value objects, business rules, and application contracts. Must not depend on WinUI or EF Core.
+## Solution boundaries
+- `TankhahDesk.App`: WPF presentation layer; Persian RTL UI, navigation, dialogs, and user interaction.
+- `TankhahDesk.Core`: domain entities, value objects, business rules, and application contracts. Must not depend on WPF or EF Core.
 - `TankhahDesk.Infrastructure`: SQLite/EF Core persistence, migrations, attachment storage, and export adapters.
 - `TankhahDesk.Tests`: automated tests for accounting rules and persistence behavior.
 
@@ -38,5 +38,6 @@ Use stable releases for production dependencies. Do not introduce preview or exp
 
 ## Delivery approach
 - Build and test on a Windows GitHub Actions runner.
-- Publish a Windows artifact for user installation/testing only after a successful build.
+- Publish a framework-dependent Windows x64 artifact to avoid bundling the .NET runtime in every release.
+- The target machine must have the .NET 10 Desktop Runtime installed.
 - Do not merge or publish a release as approved until the user has installed and explicitly tested the build.
