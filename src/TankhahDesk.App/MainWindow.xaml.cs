@@ -223,7 +223,7 @@ public partial class MainWindow : Window
         var quickCategory = new ComboBox { ItemsSource = categoryNames, SelectedIndex = 0, Height = 38, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(3) };
         var quickDescription = Input("شرح کوتاه هزینه");
         var quickAmount = MoneyInput("مبلغ هزینه به ریال");
-        var quickFee = MoneyInput("کارمزد بانکی به ریال", "0");
+        var quickFee = MoneyInput("کارمزد بانکی به ریال");
         foreach (var control in new Control[] { quickDate, quickCategory, quickDescription, quickAmount, quickFee })
         {
             control.Margin = new Thickness(3);
@@ -391,7 +391,7 @@ public partial class MainWindow : Window
         var category = new ComboBox { ItemsSource = categoryNames, SelectedItem = editing?.CategoryName ?? "بدون دسته", Height = 38, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(4) };
         var description = Input("شرح رسمی پرداخت", editing?.Description);
         var amount = MoneyInput("مبلغ هزینه به ریال", editing?.AmountRial.ToString());
-        var fee = MoneyInput("کارمزد بانکی به ریال", (editing?.BankFeeRial ?? 0).ToString());
+        var fee = MoneyInput("کارمزد بانکی به ریال", editing is { BankFeeRial: > 0 } ? editing.BankFeeRial.ToString() : null);
         var tracking = Input("کد رهگیری بانکی", editing?.BankTrackingCode);
         var statementNote = Input("توضیحات صورت‌حساب", editing?.StatementNote);
         var people = Input("اشخاص مرتبط — خصوصی", editing?.RelatedPeople);
