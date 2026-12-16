@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.IO;
 using Microsoft.EntityFrameworkCore;
 using TankhahDesk.Infrastructure.Persistence;
@@ -24,6 +25,17 @@ internal static class AppDataService
     {
         using var db = CreateContext();
         db.Database.EnsureCreated();
+        // Lightweight additive schema upgrades keep user data intact between app versions.
+        db.Database.ExecuteSqlRaw("CREATE TABLE IF NOT EXISTS ExpenseCategories (Id TEXT NOT NULL CONSTRAINT PK_ExpenseCategories PRIMARY KEY, Name TEXT NOT NULL, IsActive INTEGER NOT NULL, IsSystemDefault INTEGER NOT NULL);");
+        db.Database.ExecuteSqlRaw("CREATE UNIQUE INDEX IF NOT EXISTS IX_ExpenseCategories_Name ON ExpenseCategories (Name);");
+        EnsureColumn(db, "Expenses", "StatementNote", "TEXT NULL");
+        EnsureColumn(db, "Expenses", "RelatedPeople", "TEXT NULL");
+        EnsureColumn(db, "Expenses", "PrivateNote", "TEXT NULL");
+        EnsureColumn(db, "Expenses", "SearchKeywords", "TEXT NULL");
+        EnsureColumn(db, "Expenses", "AttachmentPathsJson", "TEXT NULL");
+        EnsureColumn(db, "CompanyDeposits", "ReceiptPath", "TEXT NULL");
+        EnsureColumn(db, "PettyCashFunds", "FinanceFeedback", "TEXT NULL");
+
         if (!db.ExpenseCategories.Any())
         {
             var defaults = new[] { "حمل و نقل", "ایاب و ذهاب", "پذیرایی", "ملزومات اداری", "استخدام و منابع انسانی", "کارمزد بانکی", "سایر هزینه‌ها" };
@@ -34,6 +46,23 @@ internal static class AppDataService
         db.Expenses.RemoveRange(db.Expenses.Where(x => x.IsDeleted && x.DeletedAtUtc < cutoff));
         db.CompanyDeposits.RemoveRange(db.CompanyDeposits.Where(x => x.IsDeleted && x.DeletedAtUtc < cutoff));
         db.SaveChanges();
+    }
+
+    private static void EnsureColumn(DbContext db, string table, string column, string definition)
+    {
+        var connection = db.Database.GetDbConnection();
+        var wasClosed = connection.State != System.Data.ConnectionState.Open;
+        if (wasClosed) connection.Open();
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $"PRAGMA table_info({table});";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+                if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase)) return;
+        }
+        finally { if (wasClosed) connection.Close(); }
+        db.Database.ExecuteSqlRaw($"ALTER TABLE {table} ADD COLUMN {column} {definition};");
     }
 
     public static string StoreAttachment(string sourcePath)
