@@ -10,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using Microsoft.EntityFrameworkCore;
 using TankhahDesk.Core.Entities;
+using TankhahDesk.Core.Accounting;
 
 namespace TankhahDesk.App;
 
@@ -98,12 +99,8 @@ public partial class MainWindow : Window
         RecentTransactionsPlaceholder.Text = recent.Length == 0 ? "پس از ثبت اولین تراکنش، گردش‌های اخیر در این بخش نمایش داده می‌شوند." : string.Join("\n\n", recent);
     }
 
-    private static long CalculatePettyCashBalance(TankhahDesk.Infrastructure.Persistence.TankhahDbContext db, PettyCash p)
-    {
-        var deposits = db.CompanyDeposits.Where(x => !x.IsDeleted && x.PettyCashNumber == p.Number).Sum(x => (long?)x.AmountRial) ?? 0;
-        var expenses = db.Expenses.Where(x => !x.IsDeleted && x.PettyCashNumber == p.Number).Sum(x => (long?)(x.AmountRial + x.BankFeeRial)) ?? 0;
-        return checked(p.CarriedForwardRial + deposits - expenses);
-    }
+    private static long CalculatePettyCashBalance(TankhahDesk.Infrastructure.Persistence.TankhahDbContext db, PettyCash p) =>
+        PettyCashBalanceCalculator.Calculate(p, db.CompanyDeposits.ToList(), db.Expenses.ToList());
 
     private void Dashboard_Click(object sender, RoutedEventArgs e) { PageHost.Content = null; PageHost.Visibility = Visibility.Collapsed; DashboardView.Visibility = Visibility.Visible; PageTitle.Text = "نمای کلی"; PageSubtitle.Text = "نمای هوشمند وضعیت حساب و تنخواه"; RefreshDashboard(); }
     private void Expenses_Click(object sender, RoutedEventArgs e) => ShowExpenses();
