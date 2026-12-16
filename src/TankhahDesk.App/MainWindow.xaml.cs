@@ -344,7 +344,6 @@ public partial class MainWindow : Window
                 using var ctx = AppDataService.CreateContext();
                 var item = ctx.Expenses.Find(id); if (item is null) return;
                 item.IsDeleted = true; item.DeletedAtUtc = DateTime.UtcNow; ctx.SaveChanges();
-                _expenseEntryDate = InputValue(quickDate);
                 RefreshDashboard(); ShowExpenses();
             };
             actions.Children.Add(edit); actions.Children.Add(open); actions.Children.Add(remove);
@@ -371,6 +370,7 @@ public partial class MainWindow : Window
                     BankFeeRial = feeValue
                 });
                 ctx.SaveChanges();
+                _expenseEntryDate = InputValue(quickDate);
                 RefreshDashboard(); ShowExpenses();
             }
             catch (Exception ex) { MessageBox.Show(ex.Message, "ثبت سریع هزینه", MessageBoxButton.OK, MessageBoxImage.Warning); }
