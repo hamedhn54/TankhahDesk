@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using System.Text.Json;
 using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
@@ -142,33 +143,80 @@ public partial class MainWindow : Window
         Navigate("هزینه‌ها", "ثبت، جستجو و کنترل اثر مالی پرداخت‌ها", PageCard(panel));
     }
 
-    private void ShowExpenseForm()
+    private void ShowExpenseForm(Guid? editingId = null)
     {
         var form = new StackPanel { MaxWidth = 760 };
-        form.Children.Add(Text("ثبت هزینه جدید", 19, true));
         using var db = AppDataService.CreateContext();
+        var editing = editingId is null ? null : db.Expenses.FirstOrDefault(x => x.Id == editingId.Value);
         var active = db.PettyCashFunds.FirstOrDefault(x => x.IsActive);
-        form.Children.Add(Text(active is null ? "ابتدا یک شماره تنخواه فعال ایجاد کنید." : $"شماره تنخواه فعال: {active.Number}", 12));
-        var date = Input("تاریخ شمسی", TodayJalali()); var category = new ComboBox { ItemsSource = _categories, SelectedIndex = 0, Height = 38, FontSize = 12, Padding = new Thickness(8) };
-        var description = Input("شرح رسمی پرداخت"); var amount = Input("مبلغ به ریال"); var fee = Input("کارمزد بانکی به ریال", "0"); var tracking = Input("کد رهگیری بانکی"); var people = Input("اشخاص مرتبط (اختیاری)"); var note = Input("یادداشت خصوصی (اختیاری)"); var keywords = Input("کلیدواژه‌ها (اختیاری)");
-        AddField(form, "تاریخ پرداخت (شمسی)", date); AddField(form, "دسته‌بندی", category); AddField(form, "شرح رسمی", description); AddField(form, "مبلغ (ریال)", amount); AddField(form, "کارمزد بانکی (ریال)", fee); AddField(form, "کد رهگیری", tracking); AddField(form, "اشخاص مرتبط — خصوصی", people); AddField(form, "یادداشت خصوصی", note); AddField(form, "کلیدواژه جستجو — خصوصی", keywords);
-        var save = Action("ثبت و ذخیره هزینه", true); save.Margin = new Thickness(0, 18, 0, 0);
+        var number = editing?.PettyCashNumber ?? active?.Number;
+        form.Children.Add(Text(editing is null ? "ثبت هزینه جدید" : "ویرایش هزینه", 19, true));
+        form.Children.Add(Text(number is null ? "ابتدا یک شماره تنخواه فعال ایجاد کنید." : $"شماره تنخواه: {number}", 12));
+        var date = Input("تاریخ شمسی", editing is null ? TodayJalali() : Jalali(editing.TransactionDate));
+        var category = new ComboBox { ItemsSource = _categories, SelectedItem = editing?.CategoryName ?? _categories[0], Height = 38, FontSize = 12, Padding = new Thickness(8) };
+        var description = Input("شرح رسمی پرداخت", editing?.Description);
+        var amount = Input("مبلغ به ریال", editing?.AmountRial.ToString());
+        var fee = Input("کارمزد بانکی به ریال", (editing?.BankFeeRial ?? 0).ToString());
+        var tracking = Input("کد رهگیری بانکی", editing?.BankTrackingCode);
+        var statementNote = Input("توضیحات قابل درج در صورت‌حساب", editing?.StatementNote);
+        var people = Input("اشخاص مرتبط — خصوصی", editing?.RelatedPeople);
+        var note = Input("یادداشت خصوصی", editing?.PrivateNote);
+        var keywords = Input("کلیدواژه جستجو — خصوصی", editing?.SearchKeywords);
+        AddField(form, "تاریخ پرداخت (شمسی)", date); AddField(form, "دسته‌بندی", category);
+        AddField(form, "شرح رسمی", description); AddField(form, "مبلغ (ریال)", amount);
+        AddField(form, "کارمزد بانکی (ریال)", fee); AddField(form, "کد رهگیری", tracking);
+        AddField(form, "توضیحات رسمی صورت‌حساب", statementNote);
+        AddField(form, "اشخاص مرتبط — خصوصی", people); AddField(form, "یادداشت خصوصی", note);
+        AddField(form, "کلیدواژه جستجو — خصوصی", keywords);
+
+        var attachments = editing?.AttachmentPathsJson is null
+            ? new List<string>()
+            : JsonSerializer.Deserialize<List<string>>(editing.AttachmentPathsJson) ?? new List<string>();
+        var newFiles = new List<string>();
+        var attachmentLabel = Text($"پیوست‌های موجود: {attachments.Count}", 11);
+        var choose = Action("افزودن پیوست JPG / PNG / PDF");
+        choose.Click += (_, _) =>
+        {
+            var dialog = new OpenFileDialog { Filter = "فایل‌های مجاز (*.jpg;*.jpeg;*.png;*.pdf)|*.jpg;*.jpeg;*.png;*.pdf", Multiselect = true };
+            if (dialog.ShowDialog() != true) return;
+            newFiles.AddRange(dialog.FileNames);
+            attachmentLabel.Text = $"پیوست‌های موجود: {attachments.Count + newFiles.Count}";
+        };
+        form.Children.Add(choose); form.Children.Add(attachmentLabel);
+
+        var save = Action(editing is null ? "ثبت و ذخیره هزینه" : "ذخیره تغییرات", true);
+        save.Margin = new Thickness(0, 18, 0, 0);
         save.Click += (_, _) =>
         {
             try
             {
-                if (active is null) throw new InvalidOperationException("ابتدا شماره تنخواه فعال بسازید.");
+                if (number is null) throw new InvalidOperationException("ابتدا شماره تنخواه فعال بسازید.");
                 var a = long.Parse(amount.Text.Replace(",", "").Replace("٬", "").Trim());
                 var f = long.Parse(string.IsNullOrWhiteSpace(fee.Text) ? "0" : fee.Text.Replace(",", "").Replace("٬", "").Trim());
-                if (a <= 0 || f < 0) throw new ArgumentOutOfRangeException(nameof(amount), "مبلغ باید مثبت و کارمزد نمی‌تواند منفی باشد.");
+                if (a <= 0 || f < 0 || string.IsNullOrWhiteSpace(description.Text))
+                    throw new ArgumentOutOfRangeException(nameof(amount), "شرح الزامی است؛ مبلغ باید مثبت و کارمزد نمی‌تواند منفی باشد.");
+                foreach (var file in newFiles) attachments.Add(AppDataService.StoreAttachment(file));
                 using var ctx = AppDataService.CreateContext();
-                ctx.Expenses.Add(new Expense { PettyCashNumber = active.Number, TransactionDate = ParseJalali(date.Text), CategoryName = category.Text, Description = description.Text.Trim(), AmountRial = a, BankFeeRial = f, BankTrackingCode = tracking.Text.Trim(), RelatedPeople = people.Text.Trim(), PrivateNote = note.Text.Trim(), SearchKeywords = keywords.Text.Trim() });
+                var item = editingId is null ? new Expense() : ctx.Expenses.First(x => x.Id == editingId.Value);
+                item.PettyCashNumber = number;
+                item.TransactionDate = ParseJalali(date.Text);
+                item.CategoryName = category.Text;
+                item.Description = description.Text.Trim();
+                item.AmountRial = a;
+                item.BankFeeRial = f;
+                item.BankTrackingCode = tracking.Text.Trim();
+                item.StatementNote = statementNote.Text.Trim();
+                item.RelatedPeople = people.Text.Trim();
+                item.PrivateNote = note.Text.Trim();
+                item.SearchKeywords = keywords.Text.Trim();
+                item.AttachmentPathsJson = JsonSerializer.Serialize(attachments);
+                if (editingId is null) ctx.Expenses.Add(item);
                 ctx.SaveChanges(); RefreshDashboard(); ShowExpenses();
             }
             catch (Exception ex) { MessageBox.Show(ex.Message, "بررسی اطلاعات", MessageBoxButton.OK, MessageBoxImage.Warning); }
         };
         form.Children.Add(save);
-        Navigate("ثبت هزینه", "اطلاعات مالی و اطلاعات خصوصی در بخش‌های مجزا", PageCard(form));
+        Navigate(editing is null ? "ثبت هزینه" : "ویرایش هزینه", "اطلاعات رسمی و خصوصی جداگانه نگهداری می‌شوند", PageCard(form));
     }
 
     private void ShowDeposits()
