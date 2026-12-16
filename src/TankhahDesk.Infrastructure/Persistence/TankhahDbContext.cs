@@ -17,10 +17,10 @@ public sealed class TankhahDbContext(DbContextOptions<TankhahDbContext> options)
         modelBuilder.Entity<Expense>().Property(x => x.BankFeeRial).IsRequired();
         modelBuilder.Entity<Expense>().Property(x => x.RelatedPeople).HasConversion(
             v => System.Text.Json.JsonSerializer.Serialize(v, (System.Text.Json.JsonSerializerOptions?)null),
-            v => System.Text.Json.JsonSerializer.Deserialize<List<string>>(v, (System.Text.Json.JsonSerializerOptions?)null) ?? []);
+            v => System.Text.Json.JsonSerializer.Deserialize<List<string>>(v, (System.Text.Json.JsonSerializerOptions?)null) ?? new List<string>());
         modelBuilder.Entity<Expense>().Property(x => x.SearchKeywords).HasConversion(
             v => System.Text.Json.JsonSerializer.Serialize(v, (System.Text.Json.JsonSerializerOptions?)null),
-            v => System.Text.Json.JsonSerializer.Deserialize<List<string>>(v, (System.Text.Json.JsonSerializerOptions?)null) ?? []);
+            v => System.Text.Json.JsonSerializer.Deserialize<List<string>>(v, (System.Text.Json.JsonSerializerOptions?)null) ?? new List<string>());
         modelBuilder.Entity<Expense>().HasMany(x => x.Attachments).WithOne().HasForeignKey(x => x.ExpenseId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<CompanyDeposit>().HasKey(x => x.Id);
         modelBuilder.Entity<PettyCash>().HasKey(x => x.Id);
