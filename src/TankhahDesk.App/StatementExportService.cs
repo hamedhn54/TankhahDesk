@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using ClosedXML.Excel;
 using TankhahDesk.Core.Entities;
 
@@ -97,4 +98,31 @@ internal static class StatementExportService
 
     private static string ToJalali(DateTime date) =>
         $"{Calendar.GetYear(date):0000}{Calendar.GetMonth(date):00}{Calendar.GetDayOfMonth(date):00}";
+
+    public static void ExportPdfUsingExcel(string xlsxPath, string pdfPath)
+    {
+        var excelType = Type.GetTypeFromProgID("Excel.Application");
+        if (excelType is null)
+            throw new InvalidOperationException("برای تبدیل دقیق صورت‌حساب به PDF، Microsoft Excel باید روی این ویندوز نصب باشد. فایل Excel با موفقیت ساخته شده و بدون تغییر در دسترس است.");
+        object? excel = null;
+        object? workbook = null;
+        try
+        {
+            excel = Activator.CreateInstance(excelType);
+            if (excel is null) throw new InvalidOperationException("اجرای Microsoft Excel ممکن نشد.");
+            dynamic app = excel;
+            app.Visible = false;
+            app.DisplayAlerts = false;
+            workbook = app.Workbooks.Open(Path.GetFullPath(xlsxPath), ReadOnly: true);
+            dynamic book = workbook;
+            book.ExportAsFixedFormat(0, Path.GetFullPath(pdfPath));
+            book.Close(false);
+            app.Quit();
+        }
+        finally
+        {
+            if (workbook is not null && Marshal.IsComObject(workbook)) Marshal.FinalReleaseComObject(workbook);
+            if (excel is not null && Marshal.IsComObject(excel)) Marshal.FinalReleaseComObject(excel);
+        }
+    }
 }
