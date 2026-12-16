@@ -9,4 +9,5 @@ public sealed class PettyCash
     public long CarriedForwardRial { get; set; }
     public bool IsActive { get; set; }
     public string SettlementStatus { get; set; } = "آماده ارائه";
+    public string? FinanceFeedback { get; set; }
 }
