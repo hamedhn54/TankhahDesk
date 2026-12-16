@@ -503,7 +503,7 @@ public partial class MainWindow : Window
         using var db = AppDataService.CreateContext();
         var panel = new StackPanel();
         panel.Children.Add(Text("رکوردهای حذف‌شده — نگهداری ۶۰ روزه", 16, true));
-        var grid = new DataGrid { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, Height = 420, Margin = new Thickness(0, 14, 0, 12) };
+        var grid = new DataGrid { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, SelectionMode = DataGridSelectionMode.Extended, Height = 420, Margin = new Thickness(0, 14, 0, 12) };
         var rows = db.Expenses.Where(x => x.IsDeleted).ToList().Select(x => new { x.Id, نوع = "هزینه", شرح = x.Description, مبلغ = x.AmountRial.ToString("N0"), حذف_در = x.DeletedAtUtc })
             .Concat(db.CompanyDeposits.Where(x => x.IsDeleted).ToList().Select(x => new { x.Id, نوع = "واریزی", شرح = x.Description ?? "", مبلغ = x.AmountRial.ToString("N0"), حذف_در = x.DeletedAtUtc })).ToList();
         grid.ItemsSource = rows;
@@ -523,13 +523,25 @@ public partial class MainWindow : Window
         var permanent = Action("حذف دائمی انتخاب‌شده");
         permanent.Click += (_, _) =>
         {
-            if (grid.SelectedItem is null) return;
-            if (MessageBox.Show("حذف دائمی برگشت‌ناپذیر است. ادامه می‌دهید؟", "تأیید حذف دائمی", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            var id = (Guid)grid.SelectedItem.GetType().GetProperty("Id")!.GetValue(grid.SelectedItem)!;
+            if (grid.SelectedItems.Count == 0) return;
+            if (MessageBox.Show($"حذف دائمی {grid.SelectedItems.Count} رکورد برگشت‌ناپذیر است. ادامه می‌دهید؟", "تأیید حذف دائمی", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            var ids = grid.SelectedItems.Cast<object>().Select(row => (Guid)row.GetType().GetProperty("Id")!.GetValue(row)!).ToList();
             using var ctx = AppDataService.CreateContext();
-            var expense = ctx.Expenses.Find(id);
-            if (expense is not null) ctx.Expenses.Remove(expense);
-            else { var deposit = ctx.CompanyDeposits.Find(id); if (deposit is not null) ctx.CompanyDeposits.Remove(deposit); }
+            foreach (var id in ids)
+            {
+                var expense = ctx.Expenses.Find(id);
+                if (expense is not null) ctx.Expenses.Remove(expense);
+                else { var deposit = ctx.CompanyDeposits.Find(id); if (deposit is not null) ctx.CompanyDeposits.Remove(deposit); }
+            }
+            ctx.SaveChanges(); ShowRecycleBin(); RefreshDashboard();
+        };
+        var deleteAll = Action("حذف دائمی همه رکوردهای بازیابی");
+        deleteAll.Click += (_, _) =>
+        {
+            if (MessageBox.Show("تمام رکوردهای موجود در بازیابی برای همیشه حذف شوند؟ این عملیات برگشت‌ناپذیر است.", "تأیید حذف همه", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            using var ctx = AppDataService.CreateContext();
+            ctx.Expenses.RemoveRange(ctx.Expenses.Where(x => x.IsDeleted));
+            ctx.CompanyDeposits.RemoveRange(ctx.CompanyDeposits.Where(x => x.IsDeleted));
             ctx.SaveChanges(); ShowRecycleBin(); RefreshDashboard();
         };
         var purge = Action("پاکسازی موارد بیش از ۶۰ روز");
@@ -542,7 +554,7 @@ public partial class MainWindow : Window
             ctx.CompanyDeposits.RemoveRange(ctx.CompanyDeposits.Where(x => x.IsDeleted && x.DeletedAtUtc < cutoff));
             ctx.SaveChanges(); ShowRecycleBin();
         };
-        commands.Children.Add(restore); commands.Children.Add(permanent); commands.Children.Add(purge);
+        commands.Children.Add(restore); commands.Children.Add(permanent); commands.Children.Add(deleteAll); commands.Children.Add(purge);
         panel.Children.Add(commands);
         Navigate("بازیابی و بایگانی", "بازگردانی اثر مالی یا حذف برگشت‌ناپذیر رکوردها", PageCard(panel));
     }
