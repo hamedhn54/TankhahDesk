@@ -247,7 +247,7 @@ public partial class MainWindow : Window
             VerticalContentAlignment = VerticalAlignment.Center
         };
         var updatingDescriptionSuggestions = false;
-        quickDescription.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) =>
+        quickDescription.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) =>
         {
             if (updatingDescriptionSuggestions) return;
             updatingDescriptionSuggestions = true;
