@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
+using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -263,11 +265,62 @@ public partial class MainWindow : Window
 
     private void ShowSettings()
     {
-        var panel = new StackPanel(); panel.Children.Add(Text("تنظیمات و نگهداری داده‌ها", 18, true));
+        var panel = new StackPanel();
+        panel.Children.Add(Text("تنظیمات و نگهداری داده‌ها", 18, true));
         panel.Children.Add(Text($"مسیر پایگاه داده محلی: {AppDataService.DatabasePath}", 12));
-        panel.Children.Add(Text("داده‌ها فقط روی همین دستگاه ذخیره می‌شوند. نسخه پشتیبان باید شامل پایگاه داده و پوشه پیوست‌ها باشد.", 12));
-        var open = Action("باز کردن پوشه داده‌ها"); open.Click += (_, _) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", Path.GetDirectoryName(AppDataService.DatabasePath)!) { UseShellExecute = true }); } catch (Exception ex) { MessageBox.Show(ex.Message); } }; panel.Children.Add(open);
-        Navigate("تنظیمات", "مدیریت داده‌های محلی و ایمنی اطلاعات", PageCard(panel));
+        panel.Children.Add(Text("داده‌ها فقط روی همین دستگاه ذخیره می‌شوند. پشتیبان شامل پایگاه داده و پیوست‌ها خواهد بود.", 12));
+        var template = Action("انتخاب فایل الگوی صورت‌حساب اکسل");
+        template.Click += (_, _) =>
+        {
+            var dialog = new OpenFileDialog { Filter = "Excel Workbook (*.xlsx)|*.xlsx", Title = "انتخاب فایل الگوی صورت‌حساب تنخواه" };
+            if (dialog.ShowDialog() != true) return;
+            File.WriteAllText(AppDataService.TemplatePath, dialog.FileName);
+            MessageBox.Show("مسیر الگوی صورت‌حساب ذخیره شد.", "TankhahDesk", MessageBoxButton.OK, MessageBoxImage.Information);
+        };
+        var backup = Action("تهیه نسخه پشتیبان", true);
+        backup.Click += (_, _) =>
+        {
+            var dialog = new SaveFileDialog { Filter = "TankhahDesk Backup (*.zip)|*.zip", FileName = $"TankhahDesk-Backup-{DateTime.Now:yyyyMMdd-HHmm}.zip" };
+            if (dialog.ShowDialog() != true) return;
+            try { ZipFile.CreateFromDirectory(AppDataService.RootPath, dialog.FileName, CompressionLevel.Optimal, false); MessageBox.Show("نسخه پشتیبان با موفقیت ایجاد شد.", "پشتیبان‌گیری", MessageBoxButton.OK, MessageBoxImage.Information); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "خطا در پشتیبان‌گیری", MessageBoxButton.OK, MessageBoxImage.Error); }
+        };
+        var restore = Action("بازیابی نسخه پشتیبان");
+        restore.Click += (_, _) =>
+        {
+            var dialog = new OpenFileDialog { Filter = "TankhahDesk Backup (*.zip)|*.zip", Title = "انتخاب نسخه پشتیبان" };
+            if (dialog.ShowDialog() != true) return;
+            if (MessageBox.Show("بازیابی، اطلاعات فعلی را با اطلاعات نسخه پشتیبان جایگزین می‌کند. ابتدا از داده‌های فعلی نسخه پشتیبان بگیرید. ادامه می‌دهید؟", "تأیید بازیابی", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            var staging = Path.Combine(Path.GetTempPath(), $"TankhahDesk-Restore-{Guid.NewGuid():N}");
+            try
+            {
+                ZipFile.ExtractToDirectory(dialog.FileName, staging);
+                var database = Path.Combine(staging, "tankhahdesk.db");
+                if (!File.Exists(database)) throw new InvalidDataException("فایل پایگاه داده در نسخه پشتیبان پیدا نشد.");
+                File.Copy(database, AppDataService.DatabasePath, true);
+                var attachments = Path.Combine(staging, "Attachments");
+                if (Directory.Exists(attachments))
+                {
+                    if (Directory.Exists(AppDataService.AttachmentsPath)) Directory.Delete(AppDataService.AttachmentsPath, true);
+                    CopyDirectory(attachments, AppDataService.AttachmentsPath);
+                }
+                AppDataService.Initialize(); RefreshDashboard();
+                MessageBox.Show("بازیابی نسخه پشتیبان انجام شد.", "TankhahDesk", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "خطا در بازیابی", MessageBoxButton.OK, MessageBoxImage.Error); }
+            finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
+        };
+        var open = Action("باز کردن پوشه داده‌ها");
+        open.Click += (_, _) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", AppDataService.RootPath) { UseShellExecute = true }); } catch (Exception ex) { MessageBox.Show(ex.Message); } };
+        panel.Children.Add(template); panel.Children.Add(backup); panel.Children.Add(restore); panel.Children.Add(open);
+        Navigate("تنظیمات", "مدیریت داده‌های محلی، الگوی خروجی و ایمنی اطلاعات", PageCard(panel));
+    }
+
+    private static void CopyDirectory(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (var file in Directory.GetFiles(source)) File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), true);
+        foreach (var directory in Directory.GetDirectories(source)) CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
     }
 
     private void AddField(Panel panel, string caption, Control control)
