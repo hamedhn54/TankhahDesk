@@ -1,65 +1,186 @@
 <Window x:Class="TankhahDesk.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="مدیریت تنخواه"
-        Width="1180"
-        Height="760"
-        MinWidth="960"
-        MinHeight="640"
+        Title="TankhahDesk | مدیریت هوشمند تنخواه"
+        Width="1440" Height="900" MinWidth="1120" MinHeight="720"
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
-        Background="#F4F6F9">
+        Background="#F3F5F9"
+        FontFamily="Segoe UI"
+        TextOptions.TextFormattingMode="Display"
+        UseLayoutRounding="True">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/DesignSystem.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
     <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="76" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="34" />
-        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="258"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
 
-        <Border Grid.Row="0" Background="#183B56" Padding="28,12">
-            <DockPanel LastChildFill="True">
-                <StackPanel DockPanel.Dock="Right">
-                    <TextBlock Text="TankhahDesk" Foreground="White" FontSize="23" FontWeight="SemiBold" />
-                    <TextBlock Text="مدیریت گردش حساب و تنخواه" Foreground="#D7E4EE" FontSize="12" />
+        <Border Grid.Column="0" Background="#172A43">
+            <Grid Margin="18,22,18,16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <StackPanel Grid.Row="0" Margin="8,4,8,28">
+                    <Border Width="42" Height="42" HorizontalAlignment="Right" CornerRadius="13">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#6BB9D9"/>
+                                <GradientStop Color="#3874D0" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <TextBlock Text="T" FontSize="25" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="TankhahDesk" FontSize="21" FontWeight="Bold" Foreground="White" Margin="0,14,0,2"/>
+                    <TextBlock Text="مدیریت هوشمند گردش تنخواه" FontSize="11" Foreground="#A9BCD2"/>
                 </StackPanel>
-                <TextBlock Text="نسخه پایه — در حال توسعه" Foreground="#D7E4EE"
-                           VerticalAlignment="Center" HorizontalAlignment="Left" />
-            </DockPanel>
+
+                <StackPanel Grid.Row="1" Margin="4,0,4,20">
+                    <TextBlock Text="فضای کاری" FontSize="10" Foreground="#7890AC" Margin="12,0,0,8"/>
+                    <Button Style="{StaticResource NavButton}" Click="Dashboard_Click">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="◫" FontSize="18" Width="30"/><TextBlock Text="نمای کلی"/></StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource NavButton}" Click="Expenses_Click">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="↗" FontSize="18" Width="30"/><TextBlock Text="مدیریت هزینه‌ها"/></StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource NavButton}" Click="Deposits_Click">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="＋" FontSize="18" Width="30"/><TextBlock Text="واریزی‌های شرکت"/></StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource NavButton}" Click="PettyCash_Click">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="▤" FontSize="18" Width="30"/><TextBlock Text="دوره‌های تنخواه"/></StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource NavButton}" Click="Reports_Click">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="▥" FontSize="18" Width="30"/><TextBlock Text="گزارش‌ها و تحلیل"/></StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource NavButton}" Click="RecycleBin_Click">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="⌫" FontSize="18" Width="30"/><TextBlock Text="بازیابی و بایگانی"/></StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <Border Grid.Row="2" Background="#203954" CornerRadius="14" Padding="14" VerticalAlignment="Bottom" Margin="2,0,2,16">
+                    <StackPanel>
+                        <TextBlock Text="تنخواه فعال" Foreground="#AFC1D6" FontSize="11"/>
+                        <TextBlock x:Name="ActivePettyCashLabel" Text="—" Foreground="White" FontSize="22" FontWeight="Bold" Margin="0,5"/>
+                        <TextBlock Text="مانده تخصیص‌یافته" Foreground="#AFC1D6" FontSize="10"/>
+                        <TextBlock x:Name="SidebarPettyCashBalance" Text="۰ ریال" Foreground="#70D3C4" FontSize="15" FontWeight="SemiBold" Margin="0,3,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Grid.Row="3">
+                    <Button Style="{StaticResource NavButton}" Click="Settings_Click">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="⚙" FontSize="17" Width="30"/><TextBlock Text="تنظیمات و پشتیبان‌گیری"/></StackPanel>
+                    </Button>
+                    <Border Background="#29425E" Height="1" Margin="4,12"/>
+                    <TextBlock Text="Hamed.HN  •  نسخه دسکتاپ" Foreground="#8298B2" FontSize="10" Margin="10,8,0,0"/>
+                </StackPanel>
+            </Grid>
         </Border>
 
-        <Grid Grid.Row="1" Margin="20">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="220" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-
-            <Border Grid.Column="0" Background="White" CornerRadius="10" Padding="12" Margin="0,0,14,0">
-                <StackPanel>
-                    <TextBlock Text="ناوبری" FontSize="16" FontWeight="SemiBold" Margin="8,8,8,16" />
-                    <Button Content="داشبورد" HorizontalContentAlignment="Right" />
-                    <Button Content="هزینه‌ها" HorizontalContentAlignment="Right" />
-                    <Button Content="واریزی‌های شرکت" HorizontalContentAlignment="Right" />
-                    <Button Content="شماره‌های تنخواه" HorizontalContentAlignment="Right" />
-                    <Button Content="گزارش‌ها" HorizontalContentAlignment="Right" />
-                    <Button Content="تنظیمات" HorizontalContentAlignment="Right" />
-                </StackPanel>
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="76"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="30"/>
+            </Grid.RowDefinitions>
+            <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#E8ECF2" BorderThickness="0,0,0,1">
+                <Grid Margin="30,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="PageTitle" Text="نمای کلی" FontSize="20" FontWeight="Bold" Foreground="#17263C"/>
+                        <TextBlock x:Name="PageSubtitle" Text="نمای هوشمند وضعیت حساب و تنخواه" FontSize="11" Foreground="#8190A4" Margin="0,3,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Background="#F3F6FA" CornerRadius="10" Padding="13,9" Margin="0,0,12,0">
+                            <TextBlock x:Name="TodayLabel" Text="امروز" Foreground="#51627A" FontSize="12"/>
+                        </Border>
+                        <Button Style="{StaticResource PrimaryButton}" Click="QuickExpense_Click">＋ ثبت هزینه جدید</Button>
+                    </StackPanel>
+                </Grid>
             </Border>
 
-            <Border Grid.Column="1" Background="White" CornerRadius="10" Padding="32">
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <TextBlock Text="TankhahDesk" FontSize="30" FontWeight="SemiBold"
-                               Foreground="#183B56" HorizontalAlignment="Center" />
-                    <TextBlock Text="زیرساخت جدید با WPF و .NET 10 آماده توسعه است."
-                               FontSize="17" Margin="0,16,0,8" HorizontalAlignment="Center" />
-                    <TextBlock Text="این نسخه فقط اسکلت اولیه رابط کاربری است؛ امکانات مالی در مراحل بعدی پیاده‌سازی می‌شوند."
-                               Foreground="#667085" FontSize="13" TextWrapping="Wrap"
-                               MaxWidth="560" TextAlignment="Center" />
-                </StackPanel>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid Margin="28,26,28,30">
+                    <Grid x:Name="DashboardView">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" CornerRadius="18" Padding="24" Margin="0,0,0,20">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#203B5D"/><GradientStop Color="#285F83" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="وضعیت نقدینگی حساب" Foreground="#C3D7E9" FontSize="12"/>
+                                    <TextBlock x:Name="BankBalanceLabel" Text="۰ ریال" Foreground="White" FontSize="32" FontWeight="Bold" Margin="0,8,0,5"/>
+                                    <TextBlock Text="مانده بانکی پس از محاسبه واریزی‌ها، هزینه‌ها و کارمزدها" Foreground="#B6CBDF" FontSize="11"/>
+                                </StackPanel>
+                                <Border Grid.Column="1" Width="82" Height="82" CornerRadius="22" Background="#2F6E8C" VerticalAlignment="Center">
+                                    <TextBlock Text="◈" FontSize="42" Foreground="#A6E5DC" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,20">
+                            <Border Style="{StaticResource Panel}" Margin="0,0,12,0">
+                                <StackPanel><TextBlock Text="مجموع واریزی شرکت" Foreground="#718198" FontSize="11"/><TextBlock x:Name="DepositsTotalLabel" Text="۰" Style="{StaticResource MetricValue}" Margin="0,10,0,3"/><TextBlock Text="ریال" Foreground="#91A0B2" FontSize="10"/></StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Panel}" Margin="0,0,12,0">
+                                <StackPanel><TextBlock Text="مجموع هزینه‌ها" Foreground="#718198" FontSize="11"/><TextBlock x:Name="ExpensesTotalLabel" Text="۰" Style="{StaticResource MetricValue}" Margin="0,10,0,3"/><TextBlock Text="ریال" Foreground="#91A0B2" FontSize="10"/></StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Panel}" Margin="0,0,12,0">
+                                <StackPanel><TextBlock Text="کارمزد بانکی" Foreground="#718198" FontSize="11"/><TextBlock x:Name="FeesTotalLabel" Text="۰" Style="{StaticResource MetricValue}" Margin="0,10,0,3"/><TextBlock Text="ریال" Foreground="#91A0B2" FontSize="10"/></StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Panel}">
+                                <StackPanel><TextBlock Text="مانده تنخواه فعال" Foreground="#718198" FontSize="11"/><TextBlock x:Name="PettyCashBalanceLabel" Text="۰" Style="{StaticResource MetricValue}" Margin="0,10,0,3"/><TextBlock Text="ریال" Foreground="#91A0B2" FontSize="10"/></StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <Grid Grid.Row="2">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="1.25*"/><ColumnDefinition Width="0.85*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource Panel}" Margin="0,0,14,0">
+                                <StackPanel>
+                                    <DockPanel><TextBlock Text="آخرین گردش‌ها" Style="{StaticResource SectionTitle}"/><Button DockPanel.Dock="Left" Style="{StaticResource QuietButton}" Click="Expenses_Click">مشاهده همه</Button></DockPanel>
+                                    <TextBlock x:Name="RecentTransactionsPlaceholder" Text="پس از ثبت اولین تراکنش، گردش‌های اخیر در این بخش نمایش داده می‌شوند." Foreground="#8997A9" FontSize="12" Margin="0,28" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel Grid.Column="1">
+                                <Border Style="{StaticResource Panel}" Margin="0,0,0,14">
+                                    <StackPanel>
+                                        <TextBlock Text="وضعیت صورت تنخواه" Style="{StaticResource SectionTitle}"/>
+                                        <TextBlock x:Name="SettlementStatusLabel" Text="هنوز تنخواهی ایجاد نشده است" Foreground="#718198" FontSize="12" Margin="0,12,0,0"/>
+                                        <Button Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" Margin="0,16,0,0" Click="PettyCash_Click">مدیریت دوره تنخواه</Button>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource Panel}">
+                                    <StackPanel>
+                                        <TextBlock Text="دسترسی سریع" Style="{StaticResource SectionTitle}"/>
+                                        <Button Style="{StaticResource PrimaryButton}" HorizontalAlignment="Stretch" Margin="0,14,0,7" Click="QuickExpense_Click">＋ ثبت هزینه</Button>
+                                        <Button Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" Margin="0,0,0,7" Click="QuickDeposit_Click">⇩ ثبت واریزی شرکت</Button>
+                                        <Button Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" Click="Reports_Click">▥ مشاهده گزارش‌ها</Button>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                    <ContentControl x:Name="PageHost" Visibility="Collapsed"/>
+                </Grid>
+            </ScrollViewer>
+
+            <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#E8ECF2" BorderThickness="0,1,0,0" Padding="28,5">
+                <DockPanel><TextBlock Text="ذخیره‌سازی محلی و آفلاین" Foreground="#8A98AA" FontSize="10"/><TextBlock DockPanel.Dock="Left" Text="TankhahDesk" Foreground="#8A98AA" FontSize="10"/></DockPanel>
             </Border>
         </Grid>
-
-        <Border Grid.Row="2" Background="#E8EDF2" Padding="12,4">
-            <TextBlock Text="توسعه دهنده Hamed.HN" Foreground="#526273" FontSize="11" />
-        </Border>
     </Grid>
 </Window>
