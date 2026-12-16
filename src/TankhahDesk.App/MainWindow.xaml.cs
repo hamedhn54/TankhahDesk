@@ -152,144 +152,263 @@ public partial class MainWindow : Window
     {
         using var db = AppDataService.CreateContext();
         var panel = new StackPanel();
-        var top = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 18) };
-        top.Children.Add(Text("ثبت و مدیریت پرداخت‌های تنخواه", 15, true));
-        var add = Action("＋ هزینه جدید", true); add.Click += (_, _) => ShowExpenseForm(); DockPanel.SetDock(add, Dock.Left); top.Children.Add(add);
-        panel.Children.Add(top);
-        var search = Input("جستجو در شرح، دسته، اشخاص، یادداشت خصوصی و کلیدواژه‌ها"); search.Margin = new Thickness(0, 0, 0, 12); panel.Children.Add(search);
-        var grid = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, Height = 470, HeadersVisibility = DataGridHeadersVisibility.Column, GridLinesVisibility = DataGridGridLinesVisibility.Horizontal };
-        grid.Columns.Add(new DataGridTextColumn { Header = "تاریخ", Binding = new System.Windows.Data.Binding("Date"), Width = 110 });
-        grid.Columns.Add(new DataGridTextColumn { Header = "شماره تنخواه", Binding = new System.Windows.Data.Binding("Number"), Width = 100 });
-        grid.Columns.Add(new DataGridTextColumn { Header = "دسته", Binding = new System.Windows.Data.Binding("Category"), Width = 130 });
-        grid.Columns.Add(new DataGridTextColumn { Header = "شرح پرداخت", Binding = new System.Windows.Data.Binding("Description"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
-        grid.Columns.Add(new DataGridTextColumn { Header = "مبلغ", Binding = new System.Windows.Data.Binding("Amount"), Width = 140 });
-        grid.Columns.Add(new DataGridTextColumn { Header = "کارمزد", Binding = new System.Windows.Data.Binding("Fee"), Width = 110 });
+        var active = db.PettyCashFunds.FirstOrDefault(x => x.IsActive);
+        var categoryNames = db.ExpenseCategories.Where(x => x.IsActive).OrderBy(x => x.Name).Select(x => x.Name).ToList();
+        if (!categoryNames.Contains("بدون دسته")) categoryNames.Insert(0, "بدون دسته");
+
+        var header = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 12) };
+        header.Children.Add(Text("ثبت سریع و مدیریت هزینه‌ها", 17, true));
+        var fullForm = Action("فرم کامل هزینه", true);
+        fullForm.Click += (_, _) => ShowExpenseForm();
+        DockPanel.SetDock(fullForm, Dock.Left); header.Children.Add(fullForm);
+        panel.Children.Add(header);
+
+        var quickCard = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(244, 248, 253)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(220, 231, 245)),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(14), Margin = new Thickness(0, 0, 0, 14)
+        };
+        var quick = new StackPanel();
+        quick.Children.Add(Text(active is null ? "برای ثبت هزینه ابتدا یک دوره تنخواه فعال ایجاد کنید." : $"ثبت فوری در تنخواه شماره {active.Number}", 12, true));
+        var quickFields = new UniformGrid { Columns = 5, Margin = new Thickness(0, 7, 0, 8) };
+        var quickDate = Input("تاریخ شمسی", TodayJalali());
+        var quickCategory = new ComboBox { ItemsSource = categoryNames, SelectedIndex = 0, Height = 38, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(3) };
+        var quickDescription = Input("شرح کوتاه هزینه");
+        var quickAmount = Input("مبلغ (ریال)");
+        var quickFee = Input("کارمزد (ریال)", "0");
+        foreach (var control in new Control[] { quickDate, quickCategory, quickDescription, quickAmount, quickFee })
+        {
+            control.Margin = new Thickness(3);
+            quickFields.Children.Add(control);
+        }
+        quick.Children.Add(quickFields);
+        var quickActions = new DockPanel();
+        var hint = Text("Enter در هر فیلد و Tab برای رفتن به فیلد بعدی؛ اطلاعات تکمیلی از جزئیات هر ردیف قابل ثبت است.", 10);
+        quickActions.Children.Add(hint);
+        var quickSave = Action("＋ ثبت سریع هزینه", true);
+        DockPanel.SetDock(quickSave, Dock.Left); quickActions.Children.Add(quickSave);
+        quick.Children.Add(quickActions);
+        quickCard.Child = quick; panel.Children.Add(quickCard);
+
+        var search = Input("جستجوی فوری در شرح، دسته، تاریخ، مبلغ، اشخاص، یادداشت و کلیدواژه‌ها");
+        search.Margin = new Thickness(0, 0, 0, 10); panel.Children.Add(search);
+        var grid = new DataGrid
+        {
+            AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false,
+            MinHeight = 260, MaxHeight = 430, Height = 360,
+            HeadersVisibility = DataGridHeadersVisibility.Column,
+            SelectionMode = DataGridSelectionMode.Single,
+            RowDetailsVisibilityMode = DataGridRowDetailsVisibilityMode.Collapsed,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        grid.Columns.Add(new DataGridTextColumn { Header = "تاریخ", Binding = new System.Windows.Data.Binding("Date"), Width = 105 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "شماره", Binding = new System.Windows.Data.Binding("Number"), Width = 70 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "دسته", Binding = new System.Windows.Data.Binding("Category"), Width = 125 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "شرح هزینه", Binding = new System.Windows.Data.Binding("Description"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+        grid.Columns.Add(new DataGridTextColumn { Header = "مبلغ (ریال)", Binding = new System.Windows.Data.Binding("Amount"), Width = 135 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "کارمزد", Binding = new System.Windows.Data.Binding("Fee"), Width = 105 });
         var rows = db.Expenses.Where(x => !x.IsDeleted).OrderByDescending(x => x.TransactionDate).ToList()
-            .Select(x => new { x.Id, Date = Jalali(x.TransactionDate), Number = x.PettyCashNumber, Category = x.CategoryName, Description = x.Description,
-                Amount = x.AmountRial.ToString("N0"), Fee = x.BankFeeRial.ToString("N0"),
-                Search = $"{x.RelatedPeople} {x.PrivateNote} {x.SearchKeywords} {x.BankTrackingCode} {x.AmountRial} {x.BankFeeRial}" }).ToList();
+            .Select(x => new
+            {
+                x.Id, Date = Jalali(x.TransactionDate), Number = x.PettyCashNumber, Category = x.CategoryName,
+                Description = x.Description, Amount = x.AmountRial.ToString("N0"), Fee = x.BankFeeRial.ToString("N0"),
+                Search = $"{x.RelatedPeople} {x.PrivateNote} {x.SearchKeywords} {x.BankTrackingCode} {x.StatementNote} {x.AmountRial} {x.BankFeeRial}",
+                People = x.RelatedPeople, PrivateNote = x.PrivateNote, Keywords = x.SearchKeywords,
+                Tracking = x.BankTrackingCode, StatementNote = x.StatementNote,
+                Attachments = x.AttachmentPathsJson
+            }).ToList();
         grid.ItemsSource = rows;
-        search.TextChanged += (_, _) => grid.ItemsSource = rows.Where(x => $"{x.Description} {x.Category} {x.Number} {x.Date} {x.Amount} {x.Fee} {x.Search}".Contains(search.Text.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
-        var commands = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
-        var edit = Action("ویرایش هزینه");
-        edit.Click += (_, _) => { if (grid.SelectedItem is null) return; var id = (Guid)grid.SelectedItem.GetType().GetProperty("Id")!.GetValue(grid.SelectedItem)!; ShowExpenseForm(id); };
-        var openAttachment = Action("بازکردن پیوست‌ها");
-        openAttachment.Click += (_, _) =>
+        search.TextChanged += (_, _) =>
         {
-            if (grid.SelectedItem is null) return;
-            var id = (Guid)grid.SelectedItem.GetType().GetProperty("Id")!.GetValue(grid.SelectedItem)!;
-            using var ctx = AppDataService.CreateContext(); var item = ctx.Expenses.Find(id);
-            var files = item?.AttachmentPathsJson is null ? new List<string>() : JsonSerializer.Deserialize<List<string>>(item.AttachmentPathsJson) ?? new List<string>();
-            var available = files.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if (available.Count == 0) { MessageBox.Show("پیوست قابل دسترسی برای این هزینه ثبت نشده است."); return; }
-            foreach (var file in available)
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true });
+            grid.ItemsSource = rows.Where(x => $"{x.Description} {x.Category} {x.Number} {x.Date} {x.Amount} {x.Fee} {x.Search}"
+                .Contains(search.Text.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
         };
-        var remove = Action("انتقال به بازیابی");
-        remove.Click += (_, _) =>
+
+        var details = new Border
         {
-            if (grid.SelectedItem is null) return;
-            if (MessageBox.Show("این هزینه به بخش بازیابی منتقل شود؟ اثر مالی آن از مانده حذف می‌شود.", "تأیید حذف", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-            var id = (Guid)grid.SelectedItem.GetType().GetProperty("Id")!.GetValue(grid.SelectedItem)!;
-            using var ctx = AppDataService.CreateContext(); var item = ctx.Expenses.Find(id); if (item is null) return;
-            item.IsDeleted = true; item.DeletedAtUtc = DateTime.UtcNow; ctx.SaveChanges(); ShowExpenses(); RefreshDashboard();
+            Background = new SolidColorBrush(Color.FromRgb(248, 250, 253)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(225, 232, 241)),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(14), Margin = new Thickness(0, 4, 0, 10),
+            Child = Text("برای مشاهده اطلاعات خصوصی و پیوست‌ها، یک ردیف را انتخاب کنید.", 11)
         };
-        commands.Children.Add(edit); commands.Children.Add(openAttachment); commands.Children.Add(remove);
-        panel.Children.Add(grid); panel.Children.Add(commands);
-        Navigate("هزینه‌ها", "ثبت، ویرایش، جستجوی یکپارچه و کنترل اثر مالی پرداخت‌ها", PageCard(panel));
+        grid.SelectionChanged += (_, _) =>
+        {
+            if (grid.SelectedItem is null)
+            {
+                details.Child = Text("برای مشاهده اطلاعات تکمیلی، یک ردیف را انتخاب کنید.", 11);
+                return;
+            }
+            dynamic row = grid.SelectedItem;
+            var id = (Guid)row.Id;
+            var detailPanel = new StackPanel();
+            detailPanel.Children.Add(Text($"جزئیات هزینه • {row.Description}", 13, true));
+            detailPanel.Children.Add(Text($"اشخاص مرتبط: {Blank(row.People)}     یادداشت خصوصی: {Blank(row.PrivateNote)}", 11));
+            detailPanel.Children.Add(Text($"کلیدواژه‌ها: {Blank(row.Keywords)}     کد رهگیری: {Blank(row.Tracking)}", 11));
+            detailPanel.Children.Add(Text($"توضیحات صورت‌حساب: {Blank(row.StatementNote)}", 11));
+            var files = string.IsNullOrWhiteSpace((string?)row.Attachments)
+                ? new List<string>()
+                : JsonSerializer.Deserialize<List<string>>((string)row.Attachments) ?? new List<string>();
+            detailPanel.Children.Add(Text($"پیوست‌ها: {files.Count} فایل", 11, true));
+            var actions = new WrapPanel();
+            var edit = Action("ویرایش فرم کامل");
+            edit.Click += (_, _) => ShowExpenseForm(id);
+            var open = Action("بازکردن پیوست‌ها");
+            open.Click += (_, _) =>
+            {
+                var available = files.Where(File.Exists).ToList();
+                if (available.Count == 0) { MessageBox.Show("پیوست قابل دسترسی برای این هزینه ثبت نشده است."); return; }
+                foreach (var file in available)
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true });
+            };
+            var remove = Action("انتقال به بازیابی");
+            remove.Click += (_, _) =>
+            {
+                if (MessageBox.Show("این هزینه به بخش بازیابی منتقل شود؟ اثر مالی آن از مانده حذف می‌شود.", "تأیید حذف", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                using var ctx = AppDataService.CreateContext();
+                var item = ctx.Expenses.Find(id); if (item is null) return;
+                item.IsDeleted = true; item.DeletedAtUtc = DateTime.UtcNow; ctx.SaveChanges();
+                RefreshDashboard(); ShowExpenses();
+            };
+            actions.Children.Add(edit); actions.Children.Add(open); actions.Children.Add(remove);
+            detailPanel.Children.Add(actions);
+            details.Child = detailPanel;
+        };
+        quickSave.Click += (_, _) =>
+        {
+            try
+            {
+                if (active is null) throw new InvalidOperationException("ابتدا یک شماره تنخواه فعال ایجاد کنید.");
+                var amountValue = ParseRial(quickAmount.Text);
+                var feeValue = string.IsNullOrWhiteSpace(quickFee.Text) ? 0 : ParseRial(quickFee.Text);
+                if (amountValue <= 0 || feeValue < 0 || string.IsNullOrWhiteSpace(quickDescription.Text))
+                    throw new InvalidOperationException("شرح الزامی است؛ مبلغ باید مثبت و کارمزد نمی‌تواند منفی باشد.");
+                using var ctx = AppDataService.CreateContext();
+                ctx.Expenses.Add(new Expense
+                {
+                    PettyCashNumber = active.Number,
+                    TransactionDate = ParseJalali(quickDate.Text),
+                    CategoryName = quickCategory.Text,
+                    Description = quickDescription.Text.Trim(),
+                    AmountRial = amountValue,
+                    BankFeeRial = feeValue
+                });
+                ctx.SaveChanges();
+                RefreshDashboard(); ShowExpenses();
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "ثبت سریع هزینه", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        };
+        panel.Children.Add(grid);
+        panel.Children.Add(details);
+        var footer = Text($"تعداد نمایش: {rows.Count:N0}     مجموع هزینه‌ها: {Money(rows.Sum(x => ParseRial(x.Amount)))}", 11, true);
+        panel.Children.Add(footer);
+        Navigate("مدیریت هزینه‌ها", "ثبت فوری در جدول، فرم کامل برای اطلاعات تکمیلی و جزئیات بازشونده هر ردیف", PageCard(panel));
     }
+
+    private static string Blank(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
+    private static long ParseRial(string value) =>
+        long.Parse(value.Replace(",", "").Replace("٬", "").Replace(" ", "").Trim(), CultureInfo.InvariantCulture);
 
     private void ShowExpenseForm(Guid? editingId = null)
     {
-        var form = new StackPanel { MaxWidth = 760 };
         using var db = AppDataService.CreateContext();
         var editing = editingId is null ? null : db.Expenses.FirstOrDefault(x => x.Id == editingId.Value);
         var active = db.PettyCashFunds.FirstOrDefault(x => x.IsActive);
         var number = editing?.PettyCashNumber ?? active?.Number;
-        form.Children.Add(Text(editing is null ? "ثبت هزینه جدید" : "ویرایش هزینه", 19, true));
-        form.Children.Add(Text(number is null ? "ابتدا یک شماره تنخواه فعال ایجاد کنید." : $"شماره تنخواه: {number}", 12));
-        var date = Input("تاریخ شمسی", editing is null ? TodayJalali() : Jalali(editing.TransactionDate));
         var categoryNames = db.ExpenseCategories.Where(x => x.IsActive).OrderBy(x => x.Name).Select(x => x.Name).ToList();
-        categoryNames.Insert(0, "بدون دسته");
-        var category = new ComboBox { ItemsSource = categoryNames, SelectedItem = editing?.CategoryName ?? "بدون دسته", Height = 38, FontSize = 12, Padding = new Thickness(8) };
+        if (!categoryNames.Contains("بدون دسته")) categoryNames.Insert(0, "بدون دسته");
+
+        var dialog = new Window
+        {
+            Title = editing is null ? "ثبت جزئیات هزینه" : "ویرایش هزینه",
+            Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Width = 760, Height = 690, MinWidth = 680, MinHeight = 580,
+            FlowDirection = FlowDirection.RightToLeft, ResizeMode = ResizeMode.CanResize,
+            Background = new SolidColorBrush(Color.FromRgb(245, 248, 252))
+        };
+        var root = new StackPanel { Margin = new Thickness(22) };
+        root.Children.Add(Text(editing is null ? "فرم کامل هزینه" : "ویرایش اطلاعات هزینه", 18, true));
+        root.Children.Add(Text(number is null ? "ابتدا یک شماره تنخواه فعال ایجاد کنید." : $"هزینه متعلق به تنخواه شماره {number}", 11));
+        var fields = new Grid { Margin = new Thickness(0, 8, 0, 4) };
+        fields.ColumnDefinitions.Add(new ColumnDefinition());
+        fields.ColumnDefinitions.Add(new ColumnDefinition());
+        for (var i = 0; i < 5; i++) fields.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var date = Input("تاریخ شمسی", editing is null ? TodayJalali() : Jalali(editing.TransactionDate));
+        var category = new ComboBox { ItemsSource = categoryNames, SelectedItem = editing?.CategoryName ?? "بدون دسته", Height = 38, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(4) };
         var description = Input("شرح رسمی پرداخت", editing?.Description);
         var amount = Input("مبلغ به ریال", editing?.AmountRial.ToString());
         var fee = Input("کارمزد بانکی به ریال", (editing?.BankFeeRial ?? 0).ToString());
         var tracking = Input("کد رهگیری بانکی", editing?.BankTrackingCode);
-        var statementNote = Input("توضیحات قابل درج در صورت‌حساب", editing?.StatementNote);
+        var statementNote = Input("توضیحات صورت‌حساب", editing?.StatementNote);
         var people = Input("اشخاص مرتبط — خصوصی", editing?.RelatedPeople);
         var note = Input("یادداشت خصوصی", editing?.PrivateNote);
-        var keywords = Input("کلیدواژه جستجو — خصوصی", editing?.SearchKeywords);
-        AddField(form, "تاریخ پرداخت (شمسی)", date); AddField(form, "دسته‌بندی", category);
-        AddField(form, "شرح رسمی", description); AddField(form, "مبلغ (ریال)", amount);
-        AddField(form, "کارمزد بانکی (ریال)", fee); AddField(form, "کد رهگیری", tracking);
-        AddField(form, "توضیحات رسمی صورت‌حساب", statementNote);
-        AddField(form, "اشخاص مرتبط — خصوصی", people); AddField(form, "یادداشت خصوصی", note);
-        AddField(form, "کلیدواژه جستجو — خصوصی", keywords);
-
-        var attachments = editing?.AttachmentPathsJson is null
-            ? new List<string>()
-            : JsonSerializer.Deserialize<List<string>>(editing.AttachmentPathsJson) ?? new List<string>();
-        var newFiles = new List<string>();
-        var removedFiles = new List<string>();
-        var attachmentLabel = Text($"پیوست‌های موجود: {attachments.Count}", 11);
-        var attachmentList = new ListBox { Height = 96, Margin = new Thickness(0, 6, 0, 8), ItemsSource = attachments.ToList() };
-        var choose = Action("افزودن پیوست JPG / PNG / PDF");
-        choose.Click += (_, _) =>
+        var keywords = Input("کلیدواژه خصوصی", editing?.SearchKeywords);
+        var controls = new Control[] { date, category, description, amount, fee, tracking, statementNote, people, note, keywords };
+        var labels = new[] { "تاریخ پرداخت", "دسته‌بندی", "شرح رسمی", "مبلغ (ریال)", "کارمزد بانکی (ریال)", "کد رهگیری", "توضیحات صورت‌حساب", "اشخاص مرتبط — خصوصی", "یادداشت خصوصی", "کلیدواژه جستجو — خصوصی" };
+        for (var i = 0; i < controls.Length; i++)
         {
-            var dialog = new OpenFileDialog { Filter = "فایل‌های مجاز (*.jpg;*.jpeg;*.png;*.pdf)|*.jpg;*.jpeg;*.png;*.pdf", Multiselect = true };
-            if (dialog.ShowDialog() != true) return;
-            newFiles.AddRange(dialog.FileNames.Where(x => !attachments.Contains(x) && !newFiles.Contains(x)));
-            attachmentList.ItemsSource = attachments.Concat(newFiles).ToList();
-            attachmentLabel.Text = $"پیوست‌های موجود: {attachments.Count + newFiles.Count}";
-        };
-        var removeAttachment = Action("حذف پیوست انتخاب‌شده");
-        removeAttachment.Click += (_, _) =>
+            var cell = new StackPanel { Margin = new Thickness(4, 3, 4, 5) };
+            cell.Children.Add(Text(labels[i], 10, true)); cell.Children.Add(controls[i]);
+            Grid.SetRow(cell, i / 2); Grid.SetColumn(cell, i % 2); fields.Children.Add(cell);
+        }
+        var attachments = editing?.AttachmentPathsJson is null ? new List<string>() :
+            JsonSerializer.Deserialize<List<string>>(editing.AttachmentPathsJson) ?? new List<string>();
+        var newFiles = new List<string>(); var removedFiles = new List<string>();
+        var fileList = new ListBox { Height = 78, ItemsSource = attachments.ToList(), Margin = new Thickness(4) };
+        var fileActions = new WrapPanel();
+        var addFiles = Action("افزودن JPG / PNG / PDF");
+        addFiles.Click += (_, _) =>
         {
-            if (attachmentList.SelectedItem is not string selected) return;
-            if (newFiles.Remove(selected)) { }
-            else if (attachments.Remove(selected)) removedFiles.Add(selected);
-            attachmentList.ItemsSource = attachments.Concat(newFiles).ToList();
-            attachmentLabel.Text = $"پیوست‌های موجود: {attachments.Count + newFiles.Count}";
+            var picker = new OpenFileDialog { Filter = "فایل‌های مجاز|*.jpg;*.jpeg;*.png;*.pdf", Multiselect = true };
+            if (picker.ShowDialog() != true) return;
+            newFiles.AddRange(picker.FileNames.Where(x => !attachments.Contains(x) && !newFiles.Contains(x)));
+            fileList.ItemsSource = attachments.Concat(newFiles).ToList();
         };
-        form.Children.Add(choose); form.Children.Add(removeAttachment); form.Children.Add(attachmentLabel); form.Children.Add(attachmentList);
-
-        var save = Action(editing is null ? "ثبت و ذخیره هزینه" : "ذخیره تغییرات", true);
-        save.Margin = new Thickness(0, 18, 0, 0);
+        var removeFile = Action("حذف فایل انتخاب‌شده");
+        removeFile.Click += (_, _) =>
+        {
+            if (fileList.SelectedItem is not string selected) return;
+            if (!newFiles.Remove(selected)) { attachments.Remove(selected); removedFiles.Add(selected); }
+            fileList.ItemsSource = attachments.Concat(newFiles).ToList();
+        };
+        fileActions.Children.Add(addFiles); fileActions.Children.Add(removeFile);
+        root.Children.Add(fields);
+        root.Children.Add(Text("پیوست‌ها", 11, true));
+        root.Children.Add(fileActions); root.Children.Add(fileList);
+        var buttons = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
+        var cancel = Action("انصراف"); cancel.Click += (_, _) => dialog.Close();
+        var save = Action(editing is null ? "ذخیره هزینه" : "ذخیره تغییرات", true);
+        DockPanel.SetDock(cancel, Dock.Left); buttons.Children.Add(cancel); buttons.Children.Add(save);
         save.Click += (_, _) =>
         {
             try
             {
                 if (number is null) throw new InvalidOperationException("ابتدا شماره تنخواه فعال بسازید.");
-                var a = long.Parse(amount.Text.Replace(",", "").Replace("٬", "").Trim());
-                var f = long.Parse(string.IsNullOrWhiteSpace(fee.Text) ? "0" : fee.Text.Replace(",", "").Replace("٬", "").Trim());
-                if (a <= 0 || f < 0 || string.IsNullOrWhiteSpace(description.Text))
-                    throw new ArgumentOutOfRangeException(nameof(amount), "شرح الزامی است؛ مبلغ باید مثبت و کارمزد نمی‌تواند منفی باشد.");
+                var amountValue = ParseRial(amount.Text);
+                var feeValue = string.IsNullOrWhiteSpace(fee.Text) ? 0 : ParseRial(fee.Text);
+                if (amountValue <= 0 || feeValue < 0 || string.IsNullOrWhiteSpace(description.Text))
+                    throw new InvalidOperationException("شرح الزامی است؛ مبلغ باید مثبت و کارمزد نمی‌تواند منفی باشد.");
                 foreach (var file in newFiles) attachments.Add(AppDataService.StoreAttachment(file));
                 using var ctx = AppDataService.CreateContext();
                 var item = editingId is null ? new Expense() : ctx.Expenses.First(x => x.Id == editingId.Value);
-                item.PettyCashNumber = number;
-                item.TransactionDate = ParseJalali(date.Text);
-                item.CategoryName = category.Text;
-                item.Description = description.Text.Trim();
-                item.AmountRial = a;
-                item.BankFeeRial = f;
-                item.BankTrackingCode = tracking.Text.Trim();
-                item.StatementNote = statementNote.Text.Trim();
-                item.RelatedPeople = people.Text.Trim();
-                item.PrivateNote = note.Text.Trim();
-                item.SearchKeywords = keywords.Text.Trim();
-                item.AttachmentPathsJson = JsonSerializer.Serialize(attachments);
+                item.PettyCashNumber = number; item.TransactionDate = ParseJalali(date.Text);
+                item.CategoryName = category.Text; item.Description = description.Text.Trim();
+                item.AmountRial = amountValue; item.BankFeeRial = feeValue;
+                item.BankTrackingCode = tracking.Text.Trim(); item.StatementNote = statementNote.Text.Trim();
+                item.RelatedPeople = people.Text.Trim(); item.PrivateNote = note.Text.Trim();
+                item.SearchKeywords = keywords.Text.Trim(); item.AttachmentPathsJson = JsonSerializer.Serialize(attachments);
                 if (editingId is null) ctx.Expenses.Add(item);
                 ctx.SaveChanges();
-                foreach (var removed in removedFiles)
-                    if (File.Exists(removed)) File.Delete(removed);
-                RefreshDashboard(); ShowExpenses();
+                foreach (var removed in removedFiles) if (File.Exists(removed)) File.Delete(removed);
+                dialog.DialogResult = true; dialog.Close();
             }
             catch (Exception ex) { MessageBox.Show(ex.Message, "بررسی اطلاعات", MessageBoxButton.OK, MessageBoxImage.Warning); }
         };
-        form.Children.Add(save);
-        Navigate(editing is null ? "ثبت هزینه" : "ویرایش هزینه", "اطلاعات رسمی و خصوصی جداگانه نگهداری می‌شوند", PageCard(form));
+        root.Children.Add(buttons);
+        dialog.Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = root };
+        if (dialog.ShowDialog() == true) { RefreshDashboard(); ShowExpenses(); }
     }
 
     private void ShowDeposits()
