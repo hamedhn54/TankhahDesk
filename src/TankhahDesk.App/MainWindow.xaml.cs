@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Data;
+using ClosedXML.Excel;
 using System.IO;
 using System.IO.Compression;
 using System.Text.Json;
@@ -388,11 +390,84 @@ public partial class MainWindow : Window
 
     private void ShowReports()
     {
-        var panel = new StackPanel(); panel.Children.Add(Text("مرکز گزارش‌ها و تحلیل", 18, true));
-        panel.Children.Add(Text("گزارش گردش بانکی، هزینه به تفکیک دسته، اشخاص مرتبط، شماره تنخواه، کارمزدها و واریزی‌های شرکت در این فضای کاری قرار می‌گیرند.", 13));
-        panel.Children.Add(Text("گزارش‌های رسمی صورت تنخواه فقط با انتخاب شماره تنخواه صادر می‌شوند و اطلاعات خصوصی را در بر نمی‌گیرند.", 12));
-        var button = Action("بازگشت به نمای کلی"); button.Click += (_, _) => Dashboard_Click(this, new RoutedEventArgs()); panel.Children.Add(button);
-        Navigate("گزارش‌ها و تحلیل", "دید یکپارچه بر گردش مالی و عملکرد تنخواه", PageCard(panel));
+        var panel = new StackPanel();
+        panel.Children.Add(Text("مرکز گزارش‌ها و تحلیل", 18, true));
+        var filters = new WrapPanel { Margin = new Thickness(0, 10, 0, 14) };
+        var reportType = new ComboBox { Width = 250, Height = 38, Padding = new Thickness(8), ItemsSource = new[] { "گردش حساب بانکی", "هزینه به تفکیک دسته", "هزینه به تفکیک اشخاص مرتبط", "هزینه به تفکیک شماره تنخواه", "کارمزد بانکی", "واریزی‌های شرکت" }, SelectedIndex = 0 };
+        var from = Input("از تاریخ شمسی", Jalali(DateTime.Now.AddMonths(-1)));
+        var to = Input("تا تاریخ شمسی", TodayJalali());
+        filters.Children.Add(reportType); filters.Children.Add(from); filters.Children.Add(to);
+        var refresh = Action("نمایش گزارش", true); filters.Children.Add(refresh);
+        var export = Action("خروجی Excel"); filters.Children.Add(export);
+        panel.Children.Add(filters);
+        var grid = new DataGrid { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, Height = 500 };
+        panel.Children.Add(grid);
+        DataTable? current = null;
+        void LoadReport()
+        {
+            try { current = BuildReport(reportType.Text, ParseJalali(from.Text), ParseJalali(to.Text)); grid.ItemsSource = current.DefaultView; }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "فیلتر گزارش", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        }
+        refresh.Click += (_, _) => LoadReport();
+        export.Click += (_, _) =>
+        {
+            if (current is null) LoadReport();
+            if (current is null) return;
+            var dialog = new SaveFileDialog { Filter = "Excel Workbook (*.xlsx)|*.xlsx", FileName = "گزارش-تنخواه.xlsx" };
+            if (dialog.ShowDialog() != true) return;
+            try
+            {
+                using var workbook = new XLWorkbook();
+                var sheet = workbook.Worksheets.Add("گزارش");
+                sheet.Cell(1, 1).InsertTable(current, "TankhahReport", true);
+                sheet.RightToLeft = true; sheet.Columns().AdjustToContents();
+                workbook.SaveAs(dialog.FileName);
+                MessageBox.Show("گزارش اکسل ایجاد شد.", "خروجی موفق", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "خطا در خروجی", MessageBoxButton.OK, MessageBoxImage.Error); }
+        };
+        LoadReport();
+        Navigate("گزارش‌ها و تحلیل", "فیلتر بازه زمانی و خروجی اکسل گزارش‌های مالی", PageCard(panel));
+    }
+
+    private DataTable BuildReport(string type, DateTime from, DateTime to)
+    {
+        using var db = AppDataService.CreateContext();
+        var table = new DataTable(type);
+        var expenses = db.Expenses.Where(x => !x.IsDeleted && x.TransactionDate >= from && x.TransactionDate <= to).ToList();
+        var deposits = db.CompanyDeposits.Where(x => !x.IsDeleted && x.TransactionDate >= from && x.TransactionDate <= to).ToList();
+        if (type == "گردش حساب بانکی")
+        {
+            table.Columns.Add("تاریخ"); table.Columns.Add("نوع"); table.Columns.Add("شرح"); table.Columns.Add("شماره تنخواه"); table.Columns.Add("ورودی (ریال)", typeof(long)); table.Columns.Add("خروجی (ریال)", typeof(long));
+            foreach (var x in deposits) table.Rows.Add(Jalali(x.TransactionDate), "واریزی", x.Description ?? "", x.PettyCashNumber ?? "", x.AmountRial, 0L);
+            foreach (var x in expenses) table.Rows.Add(Jalali(x.TransactionDate), "هزینه", x.Description, x.PettyCashNumber, 0L, checked(x.AmountRial + x.BankFeeRial));
+        }
+        else if (type == "هزینه به تفکیک دسته")
+        {
+            table.Columns.Add("دسته‌بندی"); table.Columns.Add("مبلغ هزینه (ریال)", typeof(long)); table.Columns.Add("کارمزد (ریال)", typeof(long));
+            foreach (var g in expenses.GroupBy(x => string.IsNullOrWhiteSpace(x.CategoryName) ? "بدون دسته" : x.CategoryName)) table.Rows.Add(g.Key, g.Sum(x => x.AmountRial), g.Sum(x => x.BankFeeRial));
+        }
+        else if (type == "هزینه به تفکیک اشخاص مرتبط")
+        {
+            table.Columns.Add("شخص مرتبط"); table.Columns.Add("مبلغ هزینه (ریال)", typeof(long));
+            foreach (var g in expenses.SelectMany(x => (x.RelatedPeople ?? "").Split(new[] { ',', '،', ';', '؛' }, StringSplitOptions.RemoveEmptyEntries).Select(n => new { Name = n.Trim(), x.AmountRial })).Where(x => x.Name.Length > 0).GroupBy(x => x.Name)) table.Rows.Add(g.Key, g.Sum(x => x.AmountRial));
+        }
+        else if (type == "هزینه به تفکیک شماره تنخواه")
+        {
+            table.Columns.Add("شماره تنخواه"); table.Columns.Add("مبلغ هزینه (ریال)", typeof(long)); table.Columns.Add("کارمزد (ریال)", typeof(long));
+            foreach (var g in expenses.GroupBy(x => x.PettyCashNumber)) table.Rows.Add(g.Key, g.Sum(x => x.AmountRial), g.Sum(x => x.BankFeeRial));
+        }
+        else if (type == "کارمزد بانکی")
+        {
+            table.Columns.Add("تاریخ"); table.Columns.Add("شرح هزینه"); table.Columns.Add("شماره تنخواه"); table.Columns.Add("کارمزد (ریال)", typeof(long));
+            foreach (var x in expenses.Where(x => x.BankFeeRial > 0)) table.Rows.Add(Jalali(x.TransactionDate), x.Description, x.PettyCashNumber, x.BankFeeRial);
+        }
+        else
+        {
+            table.Columns.Add("تاریخ"); table.Columns.Add("مبلغ (ریال)", typeof(long)); table.Columns.Add("شماره پیگیری"); table.Columns.Add("شرح"); table.Columns.Add("شماره تنخواه");
+            foreach (var x in deposits) table.Rows.Add(Jalali(x.TransactionDate), x.AmountRial, x.TrackingCode, x.Description, x.PettyCashNumber);
+        }
+        return table;
     }
 
     private void ShowRecycleBin()
