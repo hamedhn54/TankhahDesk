@@ -1,0 +1,45 @@
+name: Windows build
+
+on:
+  push:
+    branches:
+      - feature/wpf-net10-restart
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore TankhahDesk.sln
+
+      - name: Test
+        run: dotnet test TankhahDesk.sln --configuration Release --no-restore
+
+      - name: Publish WPF Windows x64 (framework-dependent)
+        run: dotnet publish src/TankhahDesk.App/TankhahDesk.App.csproj --configuration Release --runtime win-x64 --self-contained false --output artifacts/publish
+
+      - name: Create ZIP
+        run: Compress-Archive -Path artifacts/publish/* -DestinationPath artifacts/TankhahDesk-Windows-x64.zip
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TankhahDesk-Windows-x64
+          path: artifacts/TankhahDesk-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
