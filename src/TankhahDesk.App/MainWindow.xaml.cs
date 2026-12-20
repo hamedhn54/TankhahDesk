@@ -240,50 +240,55 @@ public partial class MainWindow : Window
         _expenseEntryDate ??= TodayJalali();
         var quickDate = Input("تاریخ شمسی", _expenseEntryDate);
         var quickCategory = new ComboBox { ItemsSource = categoryNames, SelectedIndex = 0, Height = 38, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(3) };
-        // Keep the user's text intact while showing a separate, filtered dropdown of up to six prior descriptions.
+        // Use a plain TextBox for typing and a separate Popup for suggestions.
+        // This avoids ComboBox editable-text selection/reset behavior on every keystroke.
         var priorDescriptions = db.Expenses.Where(x => !x.IsDeleted && x.Description != "")
             .OrderByDescending(x => x.SortOrder).Select(x => x.Description).Take(300).ToList()
             .Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
-        var quickDescription = new ComboBox
+        var quickDescription = new TextBox
         {
-            IsEditable = true, IsTextSearchEnabled = false, StaysOpenOnEdit = true,
-            ItemsSource = priorDescriptions.Take(6).ToList(), MaxDropDownHeight = 220,
-            ToolTip = "شرح را تایپ کنید؛ حداکثر ۶ پیشنهاد مرتبط در فهرست کشویی نمایش داده می‌شود. انتخاب پیشنهاد اختیاری است.",
-            Height = 38, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(3),
-            VerticalContentAlignment = VerticalAlignment.Center
+            ToolTip = "شرح را تایپ کنید؛ حداکثر ۶ پیشنهاد مرتبط نمایش داده می‌شود. انتخاب پیشنهاد اختیاری است.",
+            Height = 38, FontSize = 12, Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(3),
+            VerticalContentAlignment = VerticalAlignment.Center,
+            BorderBrush = new SolidColorBrush(Color.FromRgb(220, 227, 236)),
+            BorderThickness = new Thickness(1), Background = Brushes.White
         };
-        var updatingDescriptionSuggestions = false;
-        quickDescription.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) =>
+        var suggestionList = new ListBox { MaxHeight = 180, MinWidth = 280, FontSize = 12 };
+        var suggestionPopup = new System.Windows.Controls.Primitives.Popup
         {
-            if (updatingDescriptionSuggestions) return;
-            updatingDescriptionSuggestions = true;
-            try
+            PlacementTarget = quickDescription, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+            StaysOpen = false, AllowsTransparency = true,
+            Child = new Border { Background = Brushes.White, BorderBrush = new SolidColorBrush(Color.FromRgb(220, 227, 236)),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Child = suggestionList }
+        };
+        quickDescription.TextChanged += (_, _) =>
+        {
+            var typed = quickDescription.Text.Trim();
+            var matches = string.IsNullOrWhiteSpace(typed)
+                ? priorDescriptions.Take(6).ToList()
+                : priorDescriptions
+                    .Select((description, index) => new
+                    {
+                        Description = description, Index = index,
+                        Rank = description.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase) ? 0
+                            : description.Contains(typed, StringComparison.CurrentCultureIgnoreCase) ? 1 : 2
+                    })
+                    .Where(x => x.Rank < 2).OrderBy(x => x.Rank).ThenBy(x => x.Index)
+                    .Take(6).Select(x => x.Description).ToList();
+            suggestionList.ItemsSource = matches;
+            suggestionPopup.IsOpen = matches.Count > 0 && quickDescription.IsKeyboardFocusWithin;
+        };
+        suggestionList.MouseLeftButtonUp += (_, _) =>
+        {
+            if (suggestionList.SelectedItem is string selected)
             {
-                var currentText = quickDescription.Text;
-                var typed = currentText.Trim();
-                var matches = string.IsNullOrWhiteSpace(typed)
-                    ? priorDescriptions.Take(6).ToList()
-                    : priorDescriptions
-                        .Select((description, index) => new
-                        {
-                            Description = description,
-                            Index = index,
-                            Rank = description.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase) ? 0
-                                : description.Contains(typed, StringComparison.CurrentCultureIgnoreCase) ? 1 : 2
-                        })
-                        .Where(x => x.Rank < 2)
-                        .OrderBy(x => x.Rank).ThenBy(x => x.Index)
-                        .Take(6).Select(x => x.Description).ToList();
-
-                quickDescription.ItemsSource = matches;
-                quickDescription.Text = currentText;
-                quickDescription.IsDropDownOpen = matches.Count > 0;
+                quickDescription.Text = selected;
+                quickDescription.CaretIndex = quickDescription.Text.Length;
+                suggestionPopup.IsOpen = false;
+                quickDescription.Focus();
             }
-            finally
-            {
-                updatingDescriptionSuggestions = false;
-            }
-        }));
+        };
+        quickDescription.LostKeyboardFocus += (_, _) => suggestionPopup.IsOpen = false;
         var quickAmount = MoneyInput("مبلغ هزینه به ریال");
         var quickFee = MoneyInput("کارمزد بانکی به ریال");
         var quickPeople = Input("اشخاص مرتبط (اختیاری)");
@@ -310,6 +315,7 @@ public partial class MainWindow : Window
             quickFields.Children.Add(control);
         }
         quick.Children.Add(quickFields);
+        quick.Children.Add(suggestionPopup);
         var quickExtra = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), VerticalAlignment = VerticalAlignment.Center };
         quickPeople.Width = 320;
         quickExtra.Children.Add(quickPeople);
@@ -1041,16 +1047,26 @@ public partial class MainWindow : Window
         var reportType = new ComboBox { Width = 250, Height = 38, Padding = new Thickness(8), ItemsSource = new[] { "گردش حساب بانکی", "هزینه به تفکیک دسته", "هزینه به تفکیک اشخاص مرتبط", "هزینه به تفکیک شماره تنخواه", "کارمزد بانکی", "واریزی‌های شرکت" }, SelectedIndex = 0 };
         var from = Input("از تاریخ شمسی", Jalali(DateTime.Now.AddMonths(-1)));
         var to = Input("تا تاریخ شمسی", TodayJalali());
-        filters.Children.Add(reportType); filters.Children.Add(from); filters.Children.Add(to);
+        using var filterDb = AppDataService.CreateContext();
+        var pettyCashOptions = new[] { "همه تنخواه‌ها" }.Concat(filterDb.PettyCashFunds
+            .ToList().OrderBy(x => int.TryParse(x.Number, out var n) ? n : int.MaxValue).Select(x => x.Number)).ToList();
+        var pettyCashFilter = new ComboBox { Width = 150, Height = 38, Padding = new Thickness(8), ItemsSource = pettyCashOptions, SelectedIndex = 0, Margin = new Thickness(3) };
+        filters.Children.Add(reportType); filters.Children.Add(from); filters.Children.Add(to); filters.Children.Add(pettyCashFilter);
         var refresh = Action("نمایش گزارش", true); filters.Children.Add(refresh);
         var export = Action("خروجی Excel"); filters.Children.Add(export);
         panel.Children.Add(filters);
         var grid = new DataGrid { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, Height = 500 };
+        grid.AutoGeneratingColumn += (_, e) =>
+        {
+            if (e.Column is DataGridTextColumn textColumn &&
+                (e.PropertyType == typeof(long) || e.PropertyType == typeof(int) || e.PropertyType == typeof(decimal)))
+                textColumn.Binding = new System.Windows.Data.Binding(e.PropertyName) { StringFormat = "N0" };
+        };
         panel.Children.Add(grid);
         DataTable? current = null;
         void LoadReport()
         {
-            try { current = BuildReport(reportType.Text, ParseJalali(InputValue(from)), ParseJalali(InputValue(to))); grid.ItemsSource = current.DefaultView; }
+            try { current = BuildReport(reportType.Text, ParseJalali(InputValue(from)), ParseJalali(InputValue(to)), pettyCashFilter.SelectedIndex <= 0 ? null : pettyCashFilter.SelectedItem?.ToString()); grid.ItemsSource = current.DefaultView; }
             catch (Exception ex) { MessageBox.Show(ex.Message, "فیلتر گزارش", MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
         refresh.Click += (_, _) => LoadReport();
@@ -1075,12 +1091,12 @@ public partial class MainWindow : Window
         Navigate("گزارش‌ها و تحلیل", "فیلتر بازه زمانی و خروجی اکسل گزارش‌های مالی", PageCard(panel));
     }
 
-    private DataTable BuildReport(string type, DateTime from, DateTime to)
+    private DataTable BuildReport(string type, DateTime from, DateTime to, string? pettyCashNumber = null)
     {
         using var db = AppDataService.CreateContext();
         var table = new DataTable(type);
-        var expenses = db.Expenses.Where(x => !x.IsDeleted && x.TransactionDate >= from && x.TransactionDate <= to).ToList();
-        var deposits = db.CompanyDeposits.Where(x => !x.IsDeleted && x.TransactionDate >= from && x.TransactionDate <= to).ToList();
+        var expenses = db.Expenses.Where(x => !x.IsDeleted && x.TransactionDate >= from && x.TransactionDate <= to && (pettyCashNumber == null || x.PettyCashNumber == pettyCashNumber)).ToList();
+        var deposits = db.CompanyDeposits.Where(x => !x.IsDeleted && x.TransactionDate >= from && x.TransactionDate <= to && (pettyCashNumber == null || x.PettyCashNumber == pettyCashNumber)).ToList();
         if (type == "گردش حساب بانکی")
         {
             table.Columns.Add("تاریخ"); table.Columns.Add("نوع"); table.Columns.Add("شرح"); table.Columns.Add("شماره تنخواه"); table.Columns.Add("ورودی (ریال)", typeof(long)); table.Columns.Add("خروجی (ریال)", typeof(long));
