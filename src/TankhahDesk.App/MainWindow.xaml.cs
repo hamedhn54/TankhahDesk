@@ -211,6 +211,7 @@ public partial class MainWindow : Window
         using var db = AppDataService.CreateContext();
         var panel = new StackPanel();
         var active = db.PettyCashFunds.FirstOrDefault(x => x.IsActive);
+        var activeNumber = active?.Number;
         var categoryNames = db.ExpenseCategories.Where(x => x.IsActive).OrderBy(x => x.Name).Select(x => x.Name).ToList();
         if (!categoryNames.Contains("بدون دسته")) categoryNames.Insert(0, "بدون دسته");
 
@@ -380,7 +381,7 @@ public partial class MainWindow : Window
         grid.Columns.Add(new DataGridTextColumn { Header = "شرح هزینه", Binding = new System.Windows.Data.Binding("Description"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         grid.Columns.Add(new DataGridTextColumn { Header = "مبلغ (ریال)", Binding = new System.Windows.Data.Binding("Amount"), Width = 135 });
         grid.Columns.Add(new DataGridTextColumn { Header = "کارمزد", Binding = new System.Windows.Data.Binding("Fee"), Width = 105 });
-        var rows = db.Expenses.Where(x => !x.IsDeleted && x.PettyCashNumber == active?.Number).OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToList()
+        var rows = db.Expenses.Where(x => !x.IsDeleted && x.PettyCashNumber == activeNumber).OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToList()
             .Select((x, index) => new ExpenseGridRow
             {
                 RowNumber = index + 1, Id = x.Id, Date = Jalali(x.TransactionDate), Number = x.PettyCashNumber, Category = x.CategoryName,
