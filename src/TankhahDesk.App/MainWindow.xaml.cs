@@ -934,7 +934,7 @@ public partial class MainWindow : Window
             var index = ordered.FindIndex(item => item.Number == numberValue);
             var prior = index > 0 ? ordered[index - 1] : null;
             var next = index >= 0 && index + 1 < ordered.Count ? ordered[index + 1] : null;
-            var carry = prior is null ? 0 : CalculatePettyCashBalance(ctx, prior);
+            var carry = prior is null ? AppDataService.GetOpeningBankBalanceRial() : CalculatePettyCashBalance(ctx, prior);
             if (next is not null) next.CarriedForwardRial = carry;
             var wasActive = target.IsActive;
             ctx.PettyCashFunds.Remove(target);
