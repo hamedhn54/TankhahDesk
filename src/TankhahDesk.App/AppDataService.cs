@@ -42,6 +42,8 @@ internal static class AppDataService
         // Lightweight additive schema upgrades keep user data intact between app versions.
         db.Database.ExecuteSqlRaw("CREATE TABLE IF NOT EXISTS ExpenseCategories (Id TEXT NOT NULL CONSTRAINT PK_ExpenseCategories PRIMARY KEY, Name TEXT NOT NULL, IsActive INTEGER NOT NULL, IsSystemDefault INTEGER NOT NULL);");
         db.Database.ExecuteSqlRaw("CREATE UNIQUE INDEX IF NOT EXISTS IX_ExpenseCategories_Name ON ExpenseCategories (Name);");
+        db.Database.ExecuteSqlRaw("CREATE TABLE IF NOT EXISTS ExpenseChangeLogs (Id TEXT NOT NULL CONSTRAINT PK_ExpenseChangeLogs PRIMARY KEY, ExpenseId TEXT NOT NULL, PettyCashNumber TEXT NOT NULL, ChangedAtUtc TEXT NOT NULL, Action TEXT NOT NULL, BeforeJson TEXT NULL, AfterJson TEXT NOT NULL);");
+        db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_ExpenseChangeLogs_PettyCashNumber_ChangedAtUtc ON ExpenseChangeLogs (PettyCashNumber, ChangedAtUtc);");
         EnsureColumn(db, "Expenses", "SortOrder", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn(db, "Expenses", "StatementNote", "TEXT NULL");
         EnsureColumn(db, "Expenses", "RelatedPeople", "TEXT NULL");

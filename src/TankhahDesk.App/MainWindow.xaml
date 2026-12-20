@@ -70,7 +70,7 @@
                     <StackPanel>
                         <TextBlock Text="تنخواه فعال" Foreground="#AFC1D6" FontSize="11"/>
                         <TextBlock x:Name="ActivePettyCashLabel" Text="—" Foreground="White" FontSize="22" FontWeight="Bold" Margin="0,5"/>
-                        <TextBlock Text="مانده تخصیص‌یافته" Foreground="#AFC1D6" FontSize="10"/>
+                        <TextBlock Text="مانده حساب بانکی" Foreground="#AFC1D6" FontSize="10"/>
                         <TextBlock x:Name="SidebarPettyCashBalance" Text="۰ ریال" Foreground="#70D3C4" FontSize="15" FontWeight="SemiBold" Margin="0,3,0,0"/>
                     </StackPanel>
                 </Border>

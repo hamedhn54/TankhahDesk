@@ -81,3 +81,13 @@ Global search spans formal description, related people, private note, keywords, 
 - Windows GitHub Actions: restore, test, publish framework-dependent win-x64, zip artifact.
 - Inspect actual CI logs and artifact. Never claim a Windows build succeeded unless the workflow reports success and the artifact exists.
 - Keep the PR unmerged until the user downloads, tests, and explicitly approves.
+
+## Approved change set — petty-cash history and period visibility (2026-12-20)
+- The active expense-management screen is scoped to the currently active petty-cash number only. Its displayed row counter and SortOrder sequence restart from 1 for each petty-cash number.
+- Closed petty-cash numbers are accessed from the Petty Cash Periods table by double-clicking a period. The period detail is read-only by default.
+- Adding or editing an expense in a closed period requires a separate explicit action and a confirmation dialog. There is no direct quick-entry route into a closed period.
+- Changes made through the closed-period correction route are written to an ExpenseChangeLogs audit table with timestamp, action, and before/after snapshots. When the period's statement status is already approved, show a reconciliation warning while preserving that administrative status.
+- After an expense correction in a closed period, recalculate the closing balance and propagate the resulting carry-forward through every subsequent period in numeric petty-cash-number order. The bank balance remains derived from the global bank ledger and therefore reflects the corrected expense without creating a fictitious bank transfer.
+- The periods table is sorted by petty-cash number ascending and displays opening/carry-forward balance, deposits assigned to that period, total expenses inclusive of bank fees, closing balance, and status.
+- Double-clicking a period opens its expense list. That detail screen provides official Excel and PDF exports using the existing statement template.
+- The right navigation card shows the actual bank balance (same derived value as the dashboard's bank liquidity figure) and the active petty-cash number; the allocated petty-cash balance is no longer shown in that card.
