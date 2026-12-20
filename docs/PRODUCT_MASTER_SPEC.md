@@ -81,3 +81,23 @@ Global search spans formal description, related people, private note, keywords, 
 - Windows GitHub Actions: restore, test, publish framework-dependent win-x64, zip artifact.
 - Inspect actual CI logs and artifact. Never claim a Windows build succeeded unless the workflow reports success and the artifact exists.
 - Keep the PR unmerged until the user downloads, tests, and explicitly approves.
+
+## Approved change set — petty-cash history and period visibility (2026-12-20)
+- The active expense-management screen is scoped to the currently active petty-cash number only. Its displayed row counter and SortOrder sequence restart from 1 for each petty-cash number.
+- Closed petty-cash numbers are accessed from the Petty Cash Periods table by double-clicking a period. The period detail is read-only by default.
+- Adding or editing an expense in a closed period requires a separate explicit action and a confirmation dialog. There is no direct quick-entry route into a closed period.
+- Changes made through the closed-period correction route are written to an ExpenseChangeLogs audit table with timestamp, action, and before/after snapshots. When the period's statement status is already approved, show a reconciliation warning while preserving that administrative status.
+- After an expense correction in a closed period, recalculate the closing balance and propagate the resulting carry-forward through every subsequent period in numeric petty-cash-number order. The bank balance remains derived from the global bank ledger and therefore reflects the corrected expense without creating a fictitious bank transfer.
+- The periods table is sorted by petty-cash number ascending and displays opening/carry-forward balance, deposits assigned to that period, total expenses inclusive of bank fees, closing balance, and status.
+- Double-clicking a period opens its expense list. That detail screen provides official Excel and PDF exports using the existing statement template.
+- The right navigation card shows the actual bank balance (same derived value as the dashboard's bank liquidity figure) and the active petty-cash number; the allocated petty-cash balance is no longer shown in that card.
+
+
+## Approved change set — dashboard, expense-period selection and opening balance (2026-12-20)
+- The navigation and page title for the overview screen are named «داشبورد».
+- Remove the active petty-cash allocated-balance metric card from the dashboard; retain the bank balance and other dashboard metrics.
+- Expense management provides a petty-cash-number selector. Selecting a closed period opens its controlled, read-only archive route; corrections remain explicit and audited.
+- The petty-cash periods table uses correctly spaced Persian column captions and includes a dedicated «لیست هزینه‌ها» action rather than relying on double-click discoverability.
+- Allow deletion of a petty-cash period only when it has no active expenses or deposits; deletion must preserve period carry-forward continuity and maintain a single active period.
+- Make the opening bank balance visible and editable from the petty-cash periods screen. Updating it also updates the first period's carried-forward balance and recalculates subsequent carry-forwards; it is not a company deposit or a fictitious bank transaction.
+- When creating the first petty-cash period, prompt for the opening bank balance and initialize both the bank opening balance and first-period carry-forward.

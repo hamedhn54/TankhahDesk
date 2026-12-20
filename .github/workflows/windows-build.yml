@@ -3,7 +3,7 @@ name: Windows build
 on:
   push:
     branches:
-      - feature/wpf-net10-restart
+      - 'feature/**'
   pull_request:
     branches:
       - main

@@ -47,7 +47,7 @@
                 <StackPanel Grid.Row="1" Margin="4,0,4,20">
                     <TextBlock Text="فضای کاری" FontSize="10" Foreground="#7890AC" Margin="12,0,0,8"/>
                     <Button Style="{StaticResource NavButton}" Click="Dashboard_Click">
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="◫" FontSize="18" Width="30"/><TextBlock Text="نمای کلی"/></StackPanel>
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="◫" FontSize="18" Width="30"/><TextBlock Text="داشبورد"/></StackPanel>
                     </Button>
                     <Button Style="{StaticResource NavButton}" Click="Expenses_Click">
                         <StackPanel Orientation="Horizontal"><TextBlock Text="↗" FontSize="18" Width="30"/><TextBlock Text="مدیریت هزینه‌ها"/></StackPanel>
@@ -70,7 +70,7 @@
                     <StackPanel>
                         <TextBlock Text="تنخواه فعال" Foreground="#AFC1D6" FontSize="11"/>
                         <TextBlock x:Name="ActivePettyCashLabel" Text="—" Foreground="White" FontSize="22" FontWeight="Bold" Margin="0,5"/>
-                        <TextBlock Text="مانده تخصیص‌یافته" Foreground="#AFC1D6" FontSize="10"/>
+                        <TextBlock Text="مانده حساب بانکی" Foreground="#AFC1D6" FontSize="10"/>
                         <TextBlock x:Name="SidebarPettyCashBalance" Text="۰ ریال" Foreground="#70D3C4" FontSize="15" FontWeight="SemiBold" Margin="0,3,0,0"/>
                     </StackPanel>
                 </Border>
@@ -95,7 +95,7 @@
                 <Grid Margin="30,0">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="PageTitle" Text="نمای کلی" FontSize="20" FontWeight="Bold" Foreground="#17263C"/>
+                        <TextBlock x:Name="PageTitle" Text="داشبورد" FontSize="20" FontWeight="Bold" Foreground="#17263C"/>
                         <TextBlock x:Name="PageSubtitle" Text="نمای هوشمند وضعیت حساب و تنخواه" FontSize="11" Foreground="#8190A4" Margin="0,3,0,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -132,7 +132,7 @@
                             </Grid>
                         </Border>
 
-                        <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,20">
+                        <UniformGrid Grid.Row="1" Columns="3" Margin="0,0,0,20">
                             <Border Style="{StaticResource Panel}" Margin="0,0,12,0">
                                 <StackPanel><TextBlock Text="مجموع واریزی شرکت" Foreground="#718198" FontSize="11"/><TextBlock x:Name="DepositsTotalLabel" Text="۰" Style="{StaticResource MetricValue}" Margin="0,10,0,3"/><TextBlock Text="ریال" Foreground="#91A0B2" FontSize="10"/></StackPanel>
                             </Border>
@@ -141,9 +141,6 @@
                             </Border>
                             <Border Style="{StaticResource Panel}" Margin="0,0,12,0">
                                 <StackPanel><TextBlock Text="کارمزد بانکی" Foreground="#718198" FontSize="11"/><TextBlock x:Name="FeesTotalLabel" Text="۰" Style="{StaticResource MetricValue}" Margin="0,10,0,3"/><TextBlock Text="ریال" Foreground="#91A0B2" FontSize="10"/></StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource Panel}">
-                                <StackPanel><TextBlock Text="مانده تنخواه فعال" Foreground="#718198" FontSize="11"/><TextBlock x:Name="PettyCashBalanceLabel" Text="۰" Style="{StaticResource MetricValue}" Margin="0,10,0,3"/><TextBlock Text="ریال" Foreground="#91A0B2" FontSize="10"/></StackPanel>
                             </Border>
                         </UniformGrid>
 

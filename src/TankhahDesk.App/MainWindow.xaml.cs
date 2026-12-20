@@ -135,13 +135,11 @@ public partial class MainWindow : Window
         var fees = expenses.Aggregate(0L, (s, x) => checked(s + x.BankFeeRial));
         var depositTotal = deposits.Aggregate(0L, (s, x) => checked(s + x.AmountRial));
         var bank = checked(AppDataService.GetOpeningBankBalanceRial() + depositTotal - expenseTotal - fees);
-        var pettyBalance = active is null ? 0 : CalculatePettyCashBalance(db, active);
         BankBalanceLabel.Text = Money(bank);
         DepositsTotalLabel.Text = depositTotal.ToString("N0");
         ExpensesTotalLabel.Text = expenseTotal.ToString("N0");
         FeesTotalLabel.Text = fees.ToString("N0");
-        PettyCashBalanceLabel.Text = pettyBalance.ToString("N0");
-        SidebarPettyCashBalance.Text = Money(pettyBalance);
+        SidebarPettyCashBalance.Text = Money(bank);
         ActivePettyCashLabel.Text = active is null ? "ایجاد نشده" : $"شماره {active.Number}";
         SettlementStatusLabel.Text = active is null ? "هنوز تنخواهی ایجاد نشده است" : active.SettlementStatus;
         var recent = expenses.OrderByDescending(x => x.TransactionDate).Take(5).Select(x => $"{x.Description}   •   {Money(x.AmountRial + x.BankFeeRial)}").ToArray();
@@ -187,7 +185,7 @@ public partial class MainWindow : Window
     private static long CalculatePettyCashBalance(TankhahDesk.Infrastructure.Persistence.TankhahDbContext db, PettyCash p) =>
         PettyCashBalanceCalculator.Calculate(p, db.CompanyDeposits.ToList(), db.Expenses.ToList());
 
-    private void Dashboard_Click(object sender, RoutedEventArgs e) { PageHost.Content = null; PageHost.Visibility = Visibility.Collapsed; DashboardView.Visibility = Visibility.Visible; PageTitle.Text = "نمای کلی"; PageSubtitle.Text = "نمای هوشمند وضعیت حساب و تنخواه"; RefreshDashboard(); }
+    private void Dashboard_Click(object sender, RoutedEventArgs e) { PageHost.Content = null; PageHost.Visibility = Visibility.Collapsed; DashboardView.Visibility = Visibility.Visible; PageTitle.Text = "داشبورد"; PageSubtitle.Text = "نمای هوشمند وضعیت حساب و تنخواه"; RefreshDashboard(); }
     private void Expenses_Click(object sender, RoutedEventArgs e)
     {
         try { ShowExpenses(); }
@@ -206,16 +204,24 @@ public partial class MainWindow : Window
     private void QuickExpense_Click(object sender, RoutedEventArgs e) => ShowExpenseForm();
     private void QuickDeposit_Click(object sender, RoutedEventArgs e) => ShowDepositForm();
 
-    private void ShowExpenses()
+    private void ShowExpenses(string? requestedNumber = null)
     {
         using var db = AppDataService.CreateContext();
         var panel = new StackPanel();
         var active = db.PettyCashFunds.FirstOrDefault(x => x.IsActive);
+        var periods = db.PettyCashFunds.ToList().OrderBy(x => int.TryParse(x.Number, out var n) ? n : int.MaxValue).ThenBy(x => x.Number, StringComparer.Ordinal).ToList();
+        var activeNumber = requestedNumber ?? active?.Number;
+        var selectedPeriod = periods.FirstOrDefault(x => x.Number == activeNumber);
+        if (selectedPeriod is null && periods.Count > 0) { selectedPeriod = periods[^1]; activeNumber = selectedPeriod.Number; }
+        if (selectedPeriod is not null && !selectedPeriod.IsActive) { ShowArchivedExpenses(selectedPeriod.Number); return; }
         var categoryNames = db.ExpenseCategories.Where(x => x.IsActive).OrderBy(x => x.Name).Select(x => x.Name).ToList();
         if (!categoryNames.Contains("بدون دسته")) categoryNames.Insert(0, "بدون دسته");
 
         var header = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 12) };
         header.Children.Add(Text("ثبت سریع و مدیریت هزینه‌ها", 17, true));
+        var periodSelector = new ComboBox { Width = 180, Height = 36, Padding = new Thickness(8), Margin = new Thickness(4), ItemsSource = periods.Select(p => p.Number).ToList(), SelectedItem = activeNumber };
+        periodSelector.SelectionChanged += (_, _) => { if (periodSelector.SelectedItem is string numberValue && numberValue != activeNumber) ShowExpenses(numberValue); };
+        DockPanel.SetDock(periodSelector, Dock.Left); header.Children.Add(periodSelector);
         var fullForm = Action("فرم کامل هزینه", true);
         fullForm.Click += (_, _) => ShowExpenseForm();
         DockPanel.SetDock(fullForm, Dock.Left); header.Children.Add(fullForm);
@@ -380,7 +386,7 @@ public partial class MainWindow : Window
         grid.Columns.Add(new DataGridTextColumn { Header = "شرح هزینه", Binding = new System.Windows.Data.Binding("Description"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         grid.Columns.Add(new DataGridTextColumn { Header = "مبلغ (ریال)", Binding = new System.Windows.Data.Binding("Amount"), Width = 135 });
         grid.Columns.Add(new DataGridTextColumn { Header = "کارمزد", Binding = new System.Windows.Data.Binding("Fee"), Width = 105 });
-        var rows = db.Expenses.Where(x => !x.IsDeleted).OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToList()
+        var rows = db.Expenses.Where(x => !x.IsDeleted && x.PettyCashNumber == activeNumber).OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToList()
             .Select((x, index) => new ExpenseGridRow
             {
                 RowNumber = index + 1, Id = x.Id, Date = Jalali(x.TransactionDate), Number = x.PettyCashNumber, Category = x.CategoryName,
@@ -457,7 +463,7 @@ public partial class MainWindow : Window
                 if (amountValue <= 0 || feeValue < 0 || string.IsNullOrWhiteSpace(InputValue(quickDescription)))
                     throw new InvalidOperationException("شرح الزامی است؛ مبلغ باید مثبت و کارمزد نمی‌تواند منفی باشد.");
                 using var ctx = AppDataService.CreateContext();
-                var nextSortOrder = (ctx.Expenses.Select(x => (int?)x.SortOrder).Max() ?? 0) + 1;
+                var nextSortOrder = (ctx.Expenses.Where(x => x.PettyCashNumber == active.Number).Select(x => (int?)x.SortOrder).Max() ?? 0) + 1;
                 ctx.Expenses.Add(new Expense
                 {
                     SortOrder = nextSortOrder,
@@ -535,7 +541,7 @@ public partial class MainWindow : Window
         panel.Children.Add(details);
         var footer = Text($"تعداد نمایش: {rows.Count:N0}     مجموع هزینه‌ها: {Money(rows.Sum(x => ParseRial(x.Amount)))}", 11, true);
         panel.Children.Add(footer);
-        Navigate("مدیریت هزینه‌ها", "ثبت فوری در جدول، فرم کامل برای اطلاعات تکمیلی و جزئیات بازشونده هر ردیف", PageCard(panel));
+        Navigate("مدیریت هزینه‌ها", $"تنخواه انتخاب‌شده: شماره {activeNumber} — ثبت و مدیریت هزینه‌ها", PageCard(panel));
     }
 
     private sealed class ExpenseGridRow
@@ -561,12 +567,12 @@ public partial class MainWindow : Window
     private static long ParseRial(string value) =>
         long.Parse(value.Replace(",", "").Replace("٬", "").Replace(" ", "").Trim(), CultureInfo.InvariantCulture);
 
-    private void ShowExpenseForm(Guid? editingId = null)
+    private void ShowExpenseForm(Guid? editingId = null, string? targetPettyCashNumber = null)
     {
         using var db = AppDataService.CreateContext();
         var editing = editingId is null ? null : db.Expenses.FirstOrDefault(x => x.Id == editingId.Value);
         var active = db.PettyCashFunds.FirstOrDefault(x => x.IsActive);
-        var number = editing?.PettyCashNumber ?? active?.Number;
+        var number = editing?.PettyCashNumber ?? targetPettyCashNumber ?? active?.Number;
         var categoryNames = db.ExpenseCategories.Where(x => x.IsActive).OrderBy(x => x.Name).Select(x => x.Name).ToList();
         if (!categoryNames.Contains("بدون دسته")) categoryNames.Insert(0, "بدون دسته");
 
@@ -596,6 +602,7 @@ public partial class MainWindow : Window
         var note = Input("یادداشت خصوصی", editing?.PrivateNote);
         var keywords = Input("کلیدواژه خصوصی", editing?.SearchKeywords);
         var controls = new Control[] { date, category, description, amount, fee, tracking, statementNote, people, note, keywords };
+        var beforeSnapshot = editing is null ? null : JsonSerializer.Serialize(new { editing.PettyCashNumber, editing.TransactionDate, editing.CategoryName, editing.Description, editing.AmountRial, editing.BankFeeRial, editing.BankTrackingCode, editing.StatementNote });
         var labels = new[] { "تاریخ پرداخت", "دسته‌بندی", "شرح رسمی", "مبلغ (ریال)", "کارمزد بانکی (ریال)", "کد رهگیری", "توضیحات صورت‌حساب", "اشخاص مرتبط — خصوصی", "یادداشت خصوصی", "کلیدواژه جستجو — خصوصی" };
         for (var i = 0; i < controls.Length; i++)
         {
@@ -642,7 +649,7 @@ public partial class MainWindow : Window
                     throw new InvalidOperationException("شرح الزامی است؛ مبلغ باید مثبت و کارمزد نمی‌تواند منفی باشد.");
                 foreach (var file in newFiles) attachments.Add(AppDataService.StoreAttachment(file));
                 using var ctx = AppDataService.CreateContext();
-                var item = editingId is null ? new Expense { SortOrder = (ctx.Expenses.Select(x => (int?)x.SortOrder).Max() ?? 0) + 1 } : ctx.Expenses.First(x => x.Id == editingId.Value);
+                var item = editingId is null ? new Expense { SortOrder = (ctx.Expenses.Where(x => x.PettyCashNumber == number).Select(x => (int?)x.SortOrder).Max() ?? 0) + 1 } : ctx.Expenses.First(x => x.Id == editingId.Value);
                 item.PettyCashNumber = number; item.TransactionDate = ParseJalali(InputValue(date));
                 item.CategoryName = category.Text; item.Description = InputValue(description).Trim();
                 item.AmountRial = amountValue; item.BankFeeRial = feeValue;
@@ -651,6 +658,24 @@ public partial class MainWindow : Window
                 item.SearchKeywords = InputValue(keywords).Trim(); item.AttachmentPathsJson = JsonSerializer.Serialize(attachments);
                 if (editingId is null) ctx.Expenses.Add(item);
                 ctx.SaveChanges();
+                if (targetPettyCashNumber is not null)
+                {
+                    var afterSnapshot = JsonSerializer.Serialize(new { item.PettyCashNumber, item.TransactionDate, item.CategoryName, item.Description, item.AmountRial, item.BankFeeRial, item.BankTrackingCode, item.StatementNote });
+                    ctx.ExpenseChangeLogs.Add(new ExpenseChangeLog
+                    {
+                        ExpenseId = item.Id,
+                        PettyCashNumber = number,
+                        ChangedAtUtc = DateTime.UtcNow,
+                        Action = editingId is null ? "ثبت در تنخواه بسته‌شده" : "اصلاح هزینه تنخواه بسته‌شده",
+                        BeforeJson = beforeSnapshot,
+                        AfterJson = afterSnapshot
+                    });
+                    RecalculateFollowingCarryForwards(ctx, number);
+                    ctx.SaveChanges();
+                    if (ctx.PettyCashFunds.Any(x => x.Number == number && x.SettlementStatus == "تأییدشده"))
+                        MessageBox.Show("هزینه اصلاح شد. وضعیت تأیید اداری حفظ شده است؛ با این حال، مبلغ صورت‌حساب تأییدشده ممکن است با اطلاعات جدید اختلاف داشته باشد. موضوع را با واحد مالی تطبیق دهید.",
+                            "هشدار مغایرت صورت‌حساب", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
                 foreach (var removed in removedFiles) if (File.Exists(removed)) File.Delete(removed);
                 dialog.DialogResult = true; dialog.Close();
             }
@@ -658,7 +683,7 @@ public partial class MainWindow : Window
         };
         root.Children.Add(buttons);
         dialog.Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = root };
-        if (dialog.ShowDialog() == true) { RefreshDashboard(); ShowExpenses(); }
+        if (dialog.ShowDialog() == true) { RefreshDashboard(); if (targetPettyCashNumber is not null) ShowArchivedExpenses(targetPettyCashNumber); else ShowExpenses(); }
     }
 
     private void ShowDeposits()
@@ -757,15 +782,209 @@ public partial class MainWindow : Window
         form.Children.Add(save); Navigate("ثبت واریزی", "ثبت دریافت وجه در دفتر بانکی", PageCard(form));
     }
 
+    private void ShowArchivedExpenses(string numberValue)
+    {
+        using var db = AppDataService.CreateContext();
+        var petty = db.PettyCashFunds.First(x => x.Number == numberValue);
+        var panel = new StackPanel();
+        panel.Children.Add(Text($"آرشیو هزینه‌های تنخواه شماره {numberValue}", 17, true));
+        panel.Children.Add(Text("این تنخواه بسته شده است. برای هرگونه ثبت یا ویرایش باید جداگانه وارد حالت اصلاح شوید.", 11));
+        var rows = db.Expenses.Where(x => !x.IsDeleted && x.PettyCashNumber == numberValue)
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.TransactionDate).ToList()
+            .Select((x, i) => new { ردیف = i + 1, x.Id, تاریخ = Jalali(x.TransactionDate), دسته = x.CategoryName, شرح = x.Description,
+                مبلغ = x.AmountRial.ToString("N0"), مجموع_با_کارمزد = checked(x.AmountRial + x.BankFeeRial).ToString("N0") }).ToList();
+        var grid = new DataGrid { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, Height = 360, Margin = new Thickness(0, 12, 0, 12) };
+        grid.ItemsSource = rows;
+        panel.Children.Add(grid);
+        var commands = new WrapPanel();
+        var add = Action("ثبت هزینه در تنخواه بسته‌شده");
+        add.Click += (_, _) =>
+        {
+            if (MessageBox.Show($"در حال ورود به حالت اصلاح تنخواه بسته‌شده شماره {numberValue} هستید. هزینه جدید به همین دوره منتسب می‌شود و مانده دوره‌های بعدی نیز مجدداً محاسبه خواهد شد. ادامه می‌دهید؟",
+                "تأیید اصلاح تنخواه بسته‌شده", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            ShowExpenseForm(null, numberValue);
+        };
+        var edit = Action("ویرایش هزینه انتخاب‌شده", true);
+        edit.Click += (_, _) =>
+        {
+            if (grid.SelectedItem is null) { MessageBox.Show("ابتدا یک هزینه را انتخاب کنید."); return; }
+            var id = (Guid)grid.SelectedItem.GetType().GetProperty("Id")!.GetValue(grid.SelectedItem)!;
+            if (MessageBox.Show($"هزینه انتخاب‌شده متعلق به تنخواه بسته‌شده شماره {numberValue} است. تغییرات در تاریخچه ثبت و مانده تنخواه‌های بعدی به‌روزرسانی می‌شود. ادامه می‌دهید؟",
+                "تأیید ویرایش تنخواه بسته‌شده", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            ShowExpenseForm(id, numberValue);
+        };
+        var history = Action("مشاهده تاریخچه اصلاحات");
+        history.Click += (_, _) =>
+        {
+            using var ctx = AppDataService.CreateContext();
+            var entries = ctx.ExpenseChangeLogs.Where(x => x.PettyCashNumber == numberValue).OrderByDescending(x => x.ChangedAtUtc).ToList();
+            var historyGrid = new DataGrid { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, Height = 320,
+                ItemsSource = entries.Select(x => new { زمان = x.ChangedAtUtc.ToLocalTime().ToString("yyyy/MM/dd HH:mm"), عملیات = x.Action, شناسه_هزینه = x.ExpenseId, قبل_از_تغییر = x.BeforeJson, بعد_از_تغییر = x.AfterJson }).ToList() };
+            var window = new Window { Title = $"تاریخچه اصلاحات تنخواه {numberValue}", Owner = this, Width = 1000, Height = 520,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner, FlowDirection = FlowDirection.RightToLeft,
+                Content = new Border { Padding = new Thickness(16), Child = historyGrid } };
+            window.ShowDialog();
+        };
+        var excel = Action("خروجی رسمی Excel", true);
+        excel.Click += (_, _) => ExportStatementForNumber(numberValue, false);
+        var pdf = Action("خروجی رسمی PDF");
+        pdf.Click += (_, _) => ExportStatementForNumber(numberValue, true);
+        commands.Children.Add(add); commands.Children.Add(edit); commands.Children.Add(history); commands.Children.Add(excel); commands.Children.Add(pdf);
+        panel.Children.Add(commands);
+        var back = Action("بازگشت به دوره‌های تنخواه");
+        back.Click += (_, _) => ShowPettyCash();
+        panel.Children.Add(back);
+        Navigate($"هزینه‌های تنخواه {numberValue}", $"وضعیت دوره: {(petty.IsActive ? "فعال" : "بسته")} — مشاهده و اصلاح کنترل‌شده", PageCard(panel));
+    }
+
+    private void ExportStatementForNumber(string numberValue, bool asPdf)
+    {
+        var templatePath = File.Exists(AppDataService.TemplatePath) ? File.ReadAllText(AppDataService.TemplatePath) : "";
+        if (!File.Exists(templatePath))
+        {
+            var open = new OpenFileDialog { Filter = "Excel Workbook (*.xlsx)|*.xlsx", Title = "انتخاب فایل الگوی اصلی صورت‌حساب تنخواه" };
+            if (open.ShowDialog() != true) return;
+            templatePath = open.FileName; File.WriteAllText(AppDataService.TemplatePath, templatePath);
+        }
+        var save = new SaveFileDialog { Filter = asPdf ? "PDF (*.pdf)|*.pdf" : "Excel Workbook (*.xlsx)|*.xlsx",
+            FileName = asPdf ? $"صورت‌حساب-تنخواه-{numberValue}.pdf" : $"صورت‌حساب-تنخواه-{numberValue}.xlsx" };
+        if (save.ShowDialog() != true) return;
+        var tempXlsx = Path.Combine(Path.GetTempPath(), $"TankhahDesk-Statement-{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            using var ctx = AppDataService.CreateContext();
+            var petty = ctx.PettyCashFunds.First(x => x.Number == numberValue);
+            var expenses = ctx.Expenses.Where(x => !x.IsDeleted && x.PettyCashNumber == numberValue).OrderBy(x => x.TransactionDate).ToList();
+            var deposits = ctx.CompanyDeposits.Where(x => !x.IsDeleted && x.PettyCashNumber == numberValue).ToList();
+            if (asPdf)
+            {
+                StatementExportService.Export(templatePath, tempXlsx, petty, expenses, deposits);
+                StatementExportService.ExportPdfUsingExcel(tempXlsx, save.FileName);
+            }
+            else StatementExportService.Export(templatePath, save.FileName, petty, expenses, deposits);
+            MessageBox.Show(asPdf ? "فایل PDF ساخته شد." : "فایل Excel ساخته شد.", "خروجی موفق", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "خطا در خروجی", MessageBoxButton.OK, MessageBoxImage.Error); }
+        finally { if (File.Exists(tempXlsx)) File.Delete(tempXlsx); }
+    }
+
+    private static void RecalculateFollowingCarryForwards(TankhahDesk.Infrastructure.Persistence.TankhahDbContext db, string changedNumber)
+    {
+        var periods = db.PettyCashFunds.ToList()
+            .OrderBy(x => int.TryParse(x.Number, out var n) ? n : int.MaxValue)
+            .ThenBy(x => x.Number, StringComparer.Ordinal).ToList();
+        var index = periods.FindIndex(x => x.Number == changedNumber);
+        if (index < 0) return;
+        for (var i = index + 1; i < periods.Count; i++)
+            periods[i].CarriedForwardRial = CalculatePettyCashBalance(db, periods[i - 1]);
+    }
+
     private void ShowPettyCash()
     {
         using var db = AppDataService.CreateContext();
         var panel = new StackPanel();
         panel.Children.Add(Text("مدیریت دوره‌ها و شماره‌های تنخواه", 17, true));
-        var grid = new DataGrid { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, Height = 300, Margin = new Thickness(0, 12, 0, 14) };
-        grid.ItemsSource = db.PettyCashFunds.OrderByDescending(x => x.StartDate).ToList()
-            .Select(x => new { شماره = x.Number, تاریخ_شروع = Jalali(x.StartDate), مانده_انتقالی = x.CarriedForwardRial.ToString("N0"), وضعیت = x.IsActive ? "فعال" : "بسته", وضعیت_صورت = x.SettlementStatus, توضیح_مالی = x.FinanceFeedback }).ToList();
+        var rows = db.PettyCashFunds.ToList()
+            .OrderBy(x => int.TryParse(x.Number, out var n) ? n : int.MaxValue)
+            .ThenBy(x => x.Number, StringComparer.Ordinal)
+            .Select(x =>
+            {
+                var deposits = db.CompanyDeposits.Where(d => !d.IsDeleted && d.PettyCashNumber == x.Number).Sum(d => (long?)d.AmountRial) ?? 0L;
+                var costs = db.Expenses.Where(e => !e.IsDeleted && e.PettyCashNumber == x.Number)
+                    .Sum(e => (long?)(e.AmountRial + e.BankFeeRial)) ?? 0L;
+                return new { شماره = x.Number, تاریخ_شروع = Jalali(x.StartDate), مانده_اولیه = x.CarriedForwardRial.ToString("N0"),
+                    مبلغ_دریافتی = deposits.ToString("N0"), مجموع_هزینه‌ها = costs.ToString("N0"),
+                    مانده_پایان_دوره = CalculatePettyCashBalance(db, x).ToString("N0"), وضعیت = x.IsActive ? "فعال" : "بسته",
+                    وضعیت_صورت = x.SettlementStatus, توضیح_مالی = x.FinanceFeedback };
+            }).ToList();
+        var grid = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, Height = 330, Margin = new Thickness(0, 12, 0, 14) };
+        void AddPeriodColumn(string header, string binding, double width) => grid.Columns.Add(new DataGridTextColumn { Header = header, Binding = new System.Windows.Data.Binding(binding), Width = width });
+        AddPeriodColumn("شماره تنخواه", "شماره", 100); AddPeriodColumn("تاریخ شروع", "تاریخ_شروع", 115);
+        AddPeriodColumn("مانده اولیه", "مانده_اولیه", 125); AddPeriodColumn("مبلغ دریافتی", "مبلغ_دریافتی", 125);
+        AddPeriodColumn("مجموع هزینه‌ها", "مجموع_هزینه‌ها", 130); AddPeriodColumn("مانده پایان دوره", "مانده_پایان_دوره", 135);
+        AddPeriodColumn("وضعیت دوره", "وضعیت", 90); AddPeriodColumn("وضعیت صورت", "وضعیت_صورت", 150); AddPeriodColumn("توضیحات مالی", "توضیح_مالی", 180);
+        grid.ItemsSource = rows;
+        grid.MouseDoubleClick += (_, _) =>
+        {
+            if (grid.SelectedItem is null) return;
+            var numberValue = (string)grid.SelectedItem.GetType().GetProperty("شماره")!.GetValue(grid.SelectedItem)!;
+            ShowArchivedExpenses(numberValue);
+        };
         panel.Children.Add(grid);
+        var periodActions = new WrapPanel { Margin = new Thickness(0, 0, 0, 14) };
+        var showPeriodExpenses = Action("لیست هزینه‌ها", true);
+        showPeriodExpenses.Click += (_, _) =>
+        {
+            if (grid.SelectedItem is null) { MessageBox.Show("ابتدا یک دوره را انتخاب کنید."); return; }
+            var numberValue = (string)grid.SelectedItem.GetType().GetProperty("شماره")!.GetValue(grid.SelectedItem)!;
+            ShowArchivedExpenses(numberValue);
+        };
+        var deletePeriod = Action("حذف تنخواه بدون هزینه");
+        deletePeriod.Click += (_, _) =>
+        {
+            if (grid.SelectedItem is null) { MessageBox.Show("ابتدا یک دوره را انتخاب کنید."); return; }
+            var numberValue = (string)grid.SelectedItem.GetType().GetProperty("شماره")!.GetValue(grid.SelectedItem)!;
+            using var ctx = AppDataService.CreateContext();
+            var target = ctx.PettyCashFunds.First(x => x.Number == numberValue);
+            var hasExpenses = ctx.Expenses.Any(x => x.PettyCashNumber == numberValue);
+            var hasDeposits = ctx.CompanyDeposits.Any(x => x.PettyCashNumber == numberValue);
+            if (hasExpenses || hasDeposits) { MessageBox.Show("این تنخواه دارای هزینه یا واریزی ثبت‌شده است و برای جلوگیری از به‌هم‌خوردن سوابق مالی قابل حذف نیست.", "امکان حذف وجود ندارد", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+            if (MessageBox.Show($"تنخواه شماره {numberValue} حذف شود؟ این عملیات فقط برای دوره بدون هزینه و واریزی مجاز است.", "تأیید حذف تنخواه", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            var ordered = ctx.PettyCashFunds.ToList().OrderBy(item => int.TryParse(item.Number, out var n) ? n : int.MaxValue).ThenBy(item => item.Number, StringComparer.Ordinal).ToList();
+            var index = ordered.FindIndex(item => item.Number == numberValue);
+            var prior = index > 0 ? ordered[index - 1] : null;
+            var next = index >= 0 && index + 1 < ordered.Count ? ordered[index + 1] : null;
+            var carry = prior is null ? AppDataService.GetOpeningBankBalanceRial() : CalculatePettyCashBalance(ctx, prior);
+            if (next is not null) next.CarriedForwardRial = carry;
+            var wasActive = target.IsActive;
+            ctx.PettyCashFunds.Remove(target);
+            if (wasActive)
+            {
+                foreach (var period in ctx.PettyCashFunds) period.IsActive = false;
+                var replacement = prior ?? next;
+                if (replacement is not null) replacement.IsActive = true;
+            }
+            ctx.SaveChanges();
+            if (next is not null) RecalculateFollowingCarryForwards(ctx, next.Number);
+            ctx.SaveChanges(); RefreshDashboard(); ShowPettyCash();
+        };
+        periodActions.Children.Add(showPeriodExpenses); periodActions.Children.Add(deletePeriod);
+        panel.Children.Add(periodActions);
+        var firstPeriod = db.PettyCashFunds.ToList()
+            .OrderBy(item => int.TryParse(item.Number, out var n) ? n : int.MaxValue)
+            .ThenBy(item => item.Number, StringComparer.Ordinal).FirstOrDefault();
+        if (firstPeriod is not null)
+        {
+            var openingPanel = new StackPanel { MaxWidth = 650, Margin = new Thickness(0, 4, 0, 16) };
+            openingPanel.Children.Add(Text("اصلاح مانده افتتاحیه اولین تنخواه", 14, true));
+            openingPanel.Children.Add(Text("این مبلغ، موجودی حساب بانکی در ابتدای شروع ثبت تنخواه‌هاست و پس از ذخیره، مانده اولین دوره و مانده انتقالی دوره‌های بعدی نیز دوباره محاسبه می‌شود.", 11));
+            var openingAmount = MoneyInput("مانده افتتاحیه حساب بانکی به ریال", AppDataService.GetOpeningBankBalanceRial().ToString("N0"));
+            AddField(openingPanel, "مانده افتتاحیه حساب بانکی (ریال)", openingAmount);
+            var saveOpening = Action("ذخیره و محاسبه مجدد مانده‌ها", true);
+            saveOpening.Click += (_, _) =>
+            {
+                try
+                {
+                    var raw = InputValue(openingAmount).Replace(",", "").Replace("٬", "").Trim();
+                    if (!long.TryParse(raw, out var value) || value < 0)
+                        throw new InvalidOperationException("مانده افتتاحیه باید عدد صحیح و غیرمنفی به ریال باشد.");
+                    using var ctx = AppDataService.CreateContext();
+                    var first = ctx.PettyCashFunds.ToList()
+                        .OrderBy(item => int.TryParse(item.Number, out var n) ? n : int.MaxValue)
+                        .ThenBy(item => item.Number, StringComparer.Ordinal).First();
+                    AppDataService.SetOpeningBankBalanceRial(value);
+                    first.CarriedForwardRial = value;
+                    RecalculateFollowingCarryForwards(ctx, first.Number);
+                    ctx.SaveChanges();
+                    RefreshDashboard();
+                    ShowPettyCash();
+                    MessageBox.Show("مانده افتتاحیه و مانده انتقالی دوره‌ها به‌روزرسانی شد.", "اصلاح مانده افتتاحیه", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                catch (Exception ex) { MessageBox.Show(ex.Message, "اصلاح مانده افتتاحیه", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            };
+            openingPanel.Children.Add(saveOpening);
+            panel.Children.Add(PageCard(openingPanel));
+        }
         var statusPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
         statusPanel.Children.Add(Text("به‌روزرسانی وضعیت اداری صورت تنخواه", 13, true));
         var statuses = new ComboBox { ItemsSource = new[] { "آماده ارائه", "ارائه‌شده به واحد مالی", "تأییدشده", "دارای ایراد و نیازمند اصلاح" }, SelectedIndex = 0, Height = 36, Padding = new Thickness(8) };
@@ -780,67 +999,13 @@ public partial class MainWindow : Window
             item.SettlementStatus = statuses.Text; item.FinanceFeedback = InputValue(feedback).Trim(); ctx.SaveChanges(); ShowPettyCash(); RefreshDashboard();
         };
         statusPanel.Children.Add(updateStatus); panel.Children.Add(statusPanel);
-
-        var export = Action("خروجی رسمی صورت‌حساب اکسل", true);
-        export.Click += (_, _) =>
-        {
-            if (grid.SelectedItem is null) { MessageBox.Show("برای خروجی، شماره تنخواه موردنظر را انتخاب کنید."); return; }
-            var numberValue = (string)grid.SelectedItem.GetType().GetProperty("شماره")!.GetValue(grid.SelectedItem)!;
-            var templatePath = File.Exists(AppDataService.TemplatePath) ? File.ReadAllText(AppDataService.TemplatePath) : "";
-            if (!File.Exists(templatePath))
-            {
-                var open = new OpenFileDialog { Filter = "Excel Workbook (*.xlsx)|*.xlsx", Title = "انتخاب فایل الگوی اصلی صورت‌حساب تنخواه" };
-                if (open.ShowDialog() != true) return;
-                templatePath = open.FileName; File.WriteAllText(AppDataService.TemplatePath, templatePath);
-            }
-            var save = new SaveFileDialog { Filter = "Excel Workbook (*.xlsx)|*.xlsx", FileName = $"صورت‌حساب-تنخواه-{numberValue}.xlsx" };
-            if (save.ShowDialog() != true) return;
-            try
-            {
-                using var ctx = AppDataService.CreateContext();
-                var petty = ctx.PettyCashFunds.First(x => x.Number == numberValue);
-                var expenses = ctx.Expenses.Where(x => !x.IsDeleted && x.PettyCashNumber == numberValue).OrderBy(x => x.TransactionDate).ToList();
-                var deposits = ctx.CompanyDeposits.Where(x => !x.IsDeleted && x.PettyCashNumber == numberValue).ToList();
-                StatementExportService.Export(templatePath, save.FileName, petty, expenses, deposits);
-                MessageBox.Show("فایل اکسل صورت‌حساب ساخته شد. فایل الگوی اصلی بدون تغییر باقی مانده است.", "خروجی موفق", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex) { MessageBox.Show(ex.Message, "خطا در خروجی اکسل", MessageBoxButton.OK, MessageBoxImage.Error); }
-        };
-        panel.Children.Add(export);
-        var pdfExport = Action("خروجی PDF با حفظ صفحه‌بندی اکسل");
-        pdfExport.Click += (_, _) =>
-        {
-            if (grid.SelectedItem is null) { MessageBox.Show("برای خروجی، شماره تنخواه موردنظر را انتخاب کنید."); return; }
-            var numberValue = (string)grid.SelectedItem.GetType().GetProperty("شماره")!.GetValue(grid.SelectedItem)!;
-            var templatePath = File.Exists(AppDataService.TemplatePath) ? File.ReadAllText(AppDataService.TemplatePath) : "";
-            if (!File.Exists(templatePath))
-            {
-                var open = new OpenFileDialog { Filter = "Excel Workbook (*.xlsx)|*.xlsx", Title = "انتخاب فایل الگوی اصلی صورت‌حساب تنخواه" };
-                if (open.ShowDialog() != true) return;
-                templatePath = open.FileName; File.WriteAllText(AppDataService.TemplatePath, templatePath);
-            }
-            var save = new SaveFileDialog { Filter = "PDF (*.pdf)|*.pdf", FileName = $"صورت‌حساب-تنخواه-{numberValue}.pdf" };
-            if (save.ShowDialog() != true) return;
-            var tempXlsx = Path.Combine(Path.GetTempPath(), $"TankhahDesk-Statement-{Guid.NewGuid():N}.xlsx");
-            try
-            {
-                using var ctx = AppDataService.CreateContext();
-                var petty = ctx.PettyCashFunds.First(x => x.Number == numberValue);
-                var expenses = ctx.Expenses.Where(x => !x.IsDeleted && x.PettyCashNumber == numberValue).OrderBy(x => x.TransactionDate).ToList();
-                var deposits = ctx.CompanyDeposits.Where(x => !x.IsDeleted && x.PettyCashNumber == numberValue).ToList();
-                StatementExportService.Export(templatePath, tempXlsx, petty, expenses, deposits);
-                StatementExportService.ExportPdfUsingExcel(tempXlsx, save.FileName);
-                MessageBox.Show("فایل PDF با صفحه‌بندی تعریف‌شده در فایل اکسل ساخته شد.", "خروجی موفق", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex) { MessageBox.Show(ex.Message, "خطا در خروجی PDF", MessageBoxButton.OK, MessageBoxImage.Error); }
-            finally { if (File.Exists(tempXlsx)) File.Delete(tempXlsx); }
-        };
-        panel.Children.Add(pdfExport);
-
         var form = new StackPanel { MaxWidth = 650, Margin = new Thickness(0, 20, 0, 0) };
         form.Children.Add(Text("ایجاد شماره تنخواه جدید", 15, true));
         var number = Input("شماره تنخواه"); var date = Input("تاریخ شروع شمسی", TodayJalali()); var desc = Input("توضیحات");
+        var firstPeriodCreation = !db.PettyCashFunds.Any();
+        var initialBank = firstPeriodCreation ? MoneyInput("مانده اولیه حساب بانکی به ریال", AppDataService.GetOpeningBankBalanceRial().ToString("N0")) : null;
         AddField(form, "شماره تنخواه", number); AddField(form, "تاریخ شروع", date); AddField(form, "توضیحات", desc);
+        if (initialBank is not null) AddField(form, "مانده اولیه حساب بانکی (ریال)", initialBank);
         var create = Action("ایجاد و فعال‌سازی شماره جدید", true);
         create.Click += (_, _) =>
         {
@@ -852,6 +1017,12 @@ public partial class MainWindow : Window
                 if (ctx.PettyCashFunds.Any(x => x.Number == InputValue(number).Trim())) throw new InvalidOperationException("این شماره قبلاً ثبت شده است.");
                 var previous = ctx.PettyCashFunds.FirstOrDefault(x => x.IsActive);
                 long carry = previous is null ? 0 : CalculatePettyCashBalance(ctx, previous);
+                if (previous is null && initialBank is not null)
+                {
+                    var rawOpening = InputValue(initialBank).Replace(",", "").Replace("٬", "").Trim();
+                    if (!long.TryParse(rawOpening, out carry) || carry < 0) throw new InvalidOperationException("مانده اولیه باید عدد صحیح و غیرمنفی به ریال باشد.");
+                    AppDataService.SetOpeningBankBalanceRial(carry);
+                }
                 if (previous is not null) previous.IsActive = false;
                 ctx.PettyCashFunds.Add(new PettyCash { Number = InputValue(number).Trim(), StartDate = ParseJalali(InputValue(date)), Description = InputValue(desc).Trim(), CarriedForwardRial = carry, IsActive = true });
                 ctx.SaveChanges(); RefreshDashboard(); ShowPettyCash();
@@ -859,7 +1030,7 @@ public partial class MainWindow : Window
             catch (Exception ex) { MessageBox.Show(ex.Message, "بررسی اطلاعات", MessageBoxButton.OK, MessageBoxImage.Warning); }
         };
         form.Children.Add(create); panel.Children.Add(PageCard(form));
-        Navigate("شماره‌های تنخواه", "انتقال مانده به‌صورت داخلی و بدون اثر بر حساب بانکی", PageCard(panel));
+        Navigate("دوره‌های تنخواه", "مانده اولیه، دریافتی، مجموع هزینه و مانده پایان هر دوره", PageCard(panel));
     }
 
     private void ShowReports()
