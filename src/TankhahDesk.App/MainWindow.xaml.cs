@@ -223,7 +223,7 @@ public partial class MainWindow : Window
         periodSelector.SelectionChanged += (_, _) => { if (periodSelector.SelectedItem is string numberValue && numberValue != activeNumber) ShowExpenses(numberValue); };
         DockPanel.SetDock(periodSelector, Dock.Left); header.Children.Add(periodSelector);
         var fullForm = Action("فرم کامل هزینه", true);
-        fullForm.Click += (_, _) => ShowExpenseForm(null, activeNumber);
+        fullForm.Click += (_, _) => ShowExpenseForm();
         DockPanel.SetDock(fullForm, Dock.Left); header.Children.Add(fullForm);
         panel.Children.Add(header);
 
@@ -926,8 +926,8 @@ public partial class MainWindow : Window
             var numberValue = (string)grid.SelectedItem.GetType().GetProperty("شماره")!.GetValue(grid.SelectedItem)!;
             using var ctx = AppDataService.CreateContext();
             var target = ctx.PettyCashFunds.First(x => x.Number == numberValue);
-            var hasExpenses = ctx.Expenses.Any(x => x.PettyCashNumber == numberValue && !x.IsDeleted);
-            var hasDeposits = ctx.CompanyDeposits.Any(x => x.PettyCashNumber == numberValue && !x.IsDeleted);
+            var hasExpenses = ctx.Expenses.Any(x => x.PettyCashNumber == numberValue);
+            var hasDeposits = ctx.CompanyDeposits.Any(x => x.PettyCashNumber == numberValue);
             if (hasExpenses || hasDeposits) { MessageBox.Show("این تنخواه دارای هزینه یا واریزی ثبت‌شده است و برای جلوگیری از به‌هم‌خوردن سوابق مالی قابل حذف نیست.", "امکان حذف وجود ندارد", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             if (MessageBox.Show($"تنخواه شماره {numberValue} حذف شود؟ این عملیات فقط برای دوره بدون هزینه و واریزی مجاز است.", "تأیید حذف تنخواه", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             var ordered = ctx.PettyCashFunds.ToList().OrderBy(item => int.TryParse(item.Number, out var n) ? n : int.MaxValue).ThenBy(item => item.Number, StringComparer.Ordinal).ToList();
