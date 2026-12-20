@@ -91,3 +91,13 @@ Global search spans formal description, related people, private note, keywords, 
 - The periods table is sorted by petty-cash number ascending and displays opening/carry-forward balance, deposits assigned to that period, total expenses inclusive of bank fees, closing balance, and status.
 - Double-clicking a period opens its expense list. That detail screen provides official Excel and PDF exports using the existing statement template.
 - The right navigation card shows the actual bank balance (same derived value as the dashboard's bank liquidity figure) and the active petty-cash number; the allocated petty-cash balance is no longer shown in that card.
+
+
+## Approved change set — dashboard, expense-period selection and opening balance (2026-12-20)
+- The navigation and page title for the overview screen are named «داشبورد».
+- Remove the active petty-cash allocated-balance metric card from the dashboard; retain the bank balance and other dashboard metrics.
+- Expense management provides a petty-cash-number selector. Selecting a closed period opens its controlled, read-only archive route; corrections remain explicit and audited.
+- The petty-cash periods table uses correctly spaced Persian column captions and includes a dedicated «لیست هزینه‌ها» action rather than relying on double-click discoverability.
+- Allow deletion of a petty-cash period only when it has no active expenses or deposits; deletion must preserve period carry-forward continuity and maintain a single active period.
+- Make the opening bank balance visible and editable from the petty-cash periods screen. Updating it also updates the first period's carried-forward balance and recalculates subsequent carry-forwards; it is not a company deposit or a fictitious bank transaction.
+- When creating the first petty-cash period, prompt for the opening bank balance and initialize both the bank opening balance and first-period carry-forward.
