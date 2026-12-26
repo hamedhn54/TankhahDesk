@@ -288,7 +288,8 @@ public partial class MainWindow : Window
                 quickDescription.Focus();
             }
         };
-        quickDescription.LostKeyboardFocus += (_, _) => suggestionPopup.IsOpen = false;
+        // Do not close on TextBox focus loss: clicking an item in the Popup moves focus first.
+        // StaysOpen=false already dismisses the Popup when the user clicks outside it.
         var quickAmount = MoneyInput("مبلغ هزینه به ریال");
         var quickFee = MoneyInput("کارمزد بانکی به ریال");
         var quickPeople = Input("اشخاص مرتبط (اختیاری)");
