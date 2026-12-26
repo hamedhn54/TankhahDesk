@@ -114,7 +114,7 @@ internal static class StatementExportService
     }
 
     private static string ToJalali(DateTime date) =>
-        $"{Calendar.GetYear(date):0000}{Calendar.GetMonth(date):00}{Calendar.GetDayOfMonth(date):00}";
+        $"{Calendar.GetYear(date):0000}/{Calendar.GetMonth(date):00}/{Calendar.GetDayOfMonth(date):00}";
 
     public static void ExportPdfUsingExcel(string xlsxPath, string pdfPath)
     {
