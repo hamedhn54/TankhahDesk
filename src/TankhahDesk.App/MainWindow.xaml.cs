@@ -293,6 +293,47 @@ public partial class MainWindow : Window
         var quickAmount = MoneyInput("مبلغ هزینه به ریال");
         var quickFee = MoneyInput("کارمزد بانکی به ریال");
         var quickPeople = Input("اشخاص مرتبط (اختیاری)");
+        // Reuse previously entered related-person names as optional suggestions.
+        var priorPeople = db.Expenses.Where(x => !x.IsDeleted && x.RelatedPeople != "")
+            .Select(x => x.RelatedPeople).Take(500).ToList()
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .SelectMany(x => x!.Split(new[] { ',', '،', ';', '؛' }, StringSplitOptions.RemoveEmptyEntries))
+            .Select(x => x.Trim()).Where(x => x.Length > 0)
+            .Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
+        var peopleSuggestionList = new ListBox { MaxHeight = 160, MinWidth = 240, FontSize = 12 };
+        var peopleSuggestionPopup = new System.Windows.Controls.Primitives.Popup
+        {
+            PlacementTarget = quickPeople, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+            StaysOpen = false, AllowsTransparency = true,
+            Child = new Border { Background = Brushes.White, BorderBrush = new SolidColorBrush(Color.FromRgb(220, 227, 236)),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Child = peopleSuggestionList }
+        };
+        quickPeople.TextChanged += (_, _) =>
+        {
+            var typed = quickPeople.Text.Trim();
+            var matches = string.IsNullOrWhiteSpace(typed)
+                ? priorPeople.Take(6).ToList()
+                : priorPeople.Where(x => x.Contains(typed, StringComparison.CurrentCultureIgnoreCase))
+                    .OrderBy(x => x.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase) ? 0 : 1)
+                    .Take(6).ToList();
+            peopleSuggestionList.ItemsSource = matches;
+            peopleSuggestionPopup.IsOpen = matches.Count > 0 && quickPeople.IsKeyboardFocusWithin;
+        };
+        peopleSuggestionList.MouseLeftButtonUp += (_, _) =>
+        {
+            if (peopleSuggestionList.SelectedItem is string selected)
+            {
+                var current = quickPeople.Text.Trim();
+                var parts = current.Split(new[] { ',', '،', ';', '؛' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+                if (parts.Count == 0 || !parts.Contains(selected, StringComparer.CurrentCultureIgnoreCase))
+                    parts.Add(selected);
+                quickPeople.Text = string.Join("، ", parts);
+                quickPeople.CaretIndex = quickPeople.Text.Length;
+                peopleSuggestionPopup.IsOpen = false;
+                quickPeople.Focus();
+            }
+        };
         var quickAttachmentPaths = new List<string>();
         var quickAttachmentLabel = Text("پیوستی انتخاب نشده", 10);
         var quickAttach = Action("＋ افزودن پیوست");
@@ -320,6 +361,7 @@ public partial class MainWindow : Window
         var quickExtra = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), VerticalAlignment = VerticalAlignment.Center };
         quickPeople.Width = 320;
         quickExtra.Children.Add(quickPeople);
+        quickExtra.Children.Add(peopleSuggestionPopup);
         quickExtra.Children.Add(quickAttach);
         quickExtra.Children.Add(quickAttachmentLabel);
         quick.Children.Add(quickExtra);
